@@ -1,3 +1,4 @@
+import { wasCompleted } from './status.js';
 // A timed day counts once per project. Pair changes with minutes before pooling.
 export function paceSamples(projects, sessions, history) {
   const kits = new Map(projects.map(p => [p.id,p]));
@@ -21,14 +22,14 @@ export function paceSamples(projects, sessions, history) {
 }
 
 export function pace(p, samples, minMinutes = 60) {
-  if (p.status === 'completed' || p.progress >= 100) return {remaining:0,hours:0};
+  if (wasCompleted(p) || p.progress >= 100) return {remaining:0,hours:0};
   if (!(p.drills > 0 && Number.isFinite(+p.drills))) return {reason:'Add a drill count to estimate the work left.'};
   const remaining = p.drills * (100 - Math.max(0, Number(p.progress)||0)) / 100;
   const result = {remaining:Math.ceil(remaining), estimated:!!p.drills_estimated};
   const shape = String(p.shape || '').toLowerCase();
   for (const own of [true,false]) {
     const group = samples.filter(d => own ? d.id === p.id :
-      d.id !== p.id && d.kit.status === 'completed' && ['round','square'].includes(shape)
+      d.id !== p.id && wasCompleted(d.kit) && ['round','square'].includes(shape)
         && String(d.kit.shape).toLowerCase() === shape);
     const days = new Set(group.map(d=>d.on)).size;
     const minutes = group.reduce((n,d)=>n+d.minutes,0);

@@ -30,6 +30,8 @@
   --st-completed:   oklch(0.955 0.040 32);  --st-completed-dot:   oklch(0.64 0.12 32);
   --st-wishlist:    oklch(0.958 0.030 340); --st-wishlist-dot:    oklch(0.64 0.11 340);
   --st-onHold:      oklch(0.955 0.030 250); --st-onHold-dot:      oklch(0.60 0.09 250);
+  --st-destashed: var(--st-abandoned); --st-destashed-dot: var(--st-abandoned-dot);
+  --st-gifted: var(--st-completed); --st-gifted-dot: var(--st-completed-dot);
   --st-abandoned:   oklch(0.950 0.006 60);  --st-abandoned-dot:   oklch(0.60 0.02 60);
 
   --r-thumb: 9px; --r-field: 12px; --r-card: 14px; --r-panel: 18px;
@@ -212,6 +214,8 @@ img { max-width: 100%; display: block; }
 .group[data-status="completed"]   { background: var(--st-completed); }
 .group[data-status="wishlist"]    { background: var(--st-wishlist); }
 .group[data-status="onHold"]      { background: var(--st-onHold); }
+.group[data-status="gifted"]      { background: var(--st-gifted); }
+.group[data-status="destashed"]   { background: var(--st-destashed); }
 .group[data-status="abandoned"]   { background: var(--st-abandoned); }
 .group[data-status="none"]        { background: var(--sunken); }
 
@@ -341,8 +345,6 @@ img { max-width: 100%; display: block; }
 .session-time { min-width: 0; }
 .session-time summary { cursor: pointer; padding: 12px 0; }
 .session-time .fld { max-width: 8rem; margin: 6px 0; }
-.opts.outcomes { margin-block: 10px; gap: 4px; }
-.opts.outcomes .opt { min-width: 0; font-size: 13px; }
 .row .k { font-size: 13px; color: var(--ink-mute); }
 .row .v { font-size: 14px; font-weight: 600; text-align: right; }
 .artist-row { width: 100%; min-height: 48px; text-align: left; }

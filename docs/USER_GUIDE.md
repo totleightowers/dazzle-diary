@@ -272,6 +272,8 @@ Dazzle uses:
 - Started
 - On hold
 - Completed
+- Destashed (sold)
+- Gifted (given away)
 - Abandoned
 
 There are two quick ways to change status.
@@ -290,7 +292,9 @@ Both routes use the same status/date rules.
 
 ## Status and milestone dates
 
-Use the existing project status menu or **Details → Dates** to mark a sale as **Destashed** or a giveaway as **Gifted**. Change its date in Timeline. Choose **In stash** to reverse the change. A painting can stay completed and keep its completion date. The queue and remaining work exclude paintings that have left your stash.
+Each painting has one current status. Choose **Destashed** for a sale or **Gifted** for a giveaway. Change its date in Timeline or Details. Entering either date selects that status and clears the other transfer date. To correct a mistake, choose the previous status again.
+
+A painting completed in March and gifted in April appears under Gifted. Its March completion still counts in Summary and challenges. Transferring unfinished work keeps its progress and logged time without inventing a completion. Both statuses exclude kits from the active queue and remaining work.
 
 Enter a sale price once in Details. Older sold prices still count as sales, including zero. Previous Sold and Destashed entries both appear as Destashed. Existing dates and notes stay with the project. An unknown price can stay blank.
 
@@ -302,12 +306,14 @@ The important dates are:
 - Received
 - Started
 - Completed
+- Destashed
+- Gifted
 
 Changing status can fill or clear dates implied by that transition.
 
 Changing the dates can change the derived status.
 
-On the project page, expand **Correct a date** under Timeline to fix them without entering Details.
+On the project page, tap a date in Timeline to edit it.
 
 ## Working on a project
 

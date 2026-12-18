@@ -6,6 +6,9 @@
  * including it that is still blank — so marking a new painting "received"
  * dates the order too.
  *
+ * Destashed and Gifted are alternatives after any stage. They preserve
+ * the painting dates already logged and never imply completion.
+ *
  * Three are *choices* that no date can imply: a kit on the wish list is not
  * owned yet, and a project on hold or abandoned is one you have said something
  * about rather than one the dates worked out. Those never get overruled by
@@ -32,7 +35,11 @@ export const isChosen = (s) => CHOSEN.includes(s);
 
 /** Every status, in the order a project travels through them. */
 export const ALL_STATUSES = ['wishlist', 'notReceived', 'received', 'started',
-                             'onHold', 'completed', 'abandoned'];
+                             'onHold', 'completed', 'destashed', 'gifted', 'abandoned'];
+
+export const isTransfer = status => status === 'destashed' || status === 'gifted';
+export const wasCompleted = p => p.status === 'completed' ||
+  (isTransfer(p.status) && (!!p.date_completed || Number(p.progress) >= 100));
 
 const rank = (s) => Math.max(0, STAGES.indexOf(s));
 
@@ -93,6 +100,13 @@ export function datesForStatus(p, status, today) {
   const list = parseHolds(p);
   const open = list.length && !list[list.length - 1].restarted ? list[list.length - 1] : null;
 
+  for (const key of ['destashed', 'gifted']) {
+    const field = 'date_' + key;
+    if (status === key) {
+      if (!p[field]) out[field] = today;
+    } else if (p[field]) out[field] = null;
+  }
+
   if (status === 'wishlist') {
     // not owned: nothing about it has happened yet
     for (const stage of STAGES) if (p[STAGE_DATE[stage]]) out[STAGE_DATE[stage]] = null;
@@ -109,7 +123,7 @@ export function datesForStatus(p, status, today) {
     out.holds = JSON.stringify([...list.slice(0, -1), { ...open, restarted: today }]);
   }
 
-  if (status === 'abandoned') return out;   // keep the dates it did earn
+  if (status === 'abandoned' || isTransfer(status)) return out;   // keep the dates it did earn
 
   const target = rank(status);
   for (const stage of STAGES) {
@@ -129,6 +143,8 @@ export function datesForStatus(p, status, today) {
 export function statusFromDates(p) {
   // a choice is a choice; only leaving the wish list can be inferred, and only
   // because putting a date on something means you have it after all
+  if (p.date_destashed) return 'destashed';
+  if (p.date_gifted) return 'gifted';
   if (p.status === 'onHold' || p.status === 'abandoned') return p.status;
   const anyDate = STAGES.some((s) => hasDate(p, STAGE_DATE[s]));
   if (p.status === 'wishlist' && !anyDate) return 'wishlist';

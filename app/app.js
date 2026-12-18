@@ -1,4 +1,4 @@
-import { isOwned, disposition, outcomes, outcomeChange } from './core/ownership.js';
+import { isOwned } from './core/ownership.js';
 import { chartPage } from './chart.js';
 import { comparePage } from './compare.js';
 import { exportPage } from './catalogue-export.js';
@@ -13,7 +13,7 @@ import { wireSections } from './sections.js';
 import { api, isStandalone } from './api.js';
 import { FAMILY_SWATCH, FAMILIES } from './core/colourstats.js';
 import { statusFromDates, applyStatus, parseHolds, openHold, heldDays,
-         ALL_STATUSES } from './core/status.js';
+         ALL_STATUSES, isTransfer, wasCompleted } from './core/status.js';
 import { productUrl, shopById, displayCurrency, SHOPS, CURRENCIES } from './core/shops.js';
 import { buildTickScript, buildLegendScript } from './core/dacsync.js';
 import { buildOrdersScript } from './core/dacorders.js';
@@ -120,14 +120,25 @@ const STATUS = {
   started:     { label: 'Started', short: 'Started' },
   onHold:      { label: 'On hold', short: 'On hold' },
   completed:   { label: 'Completed', short: 'Completed' },
+  destashed:   { label: 'Destashed', short: 'Destashed' },
+  gifted:      { label: 'Gifted', short: 'Gifted' },
   abandoned:   { label: 'Abandoned', short: 'Abandoned' }
 };
 // what you are working on first, what you are not going to finish last
-const ORDER = ['started', 'onHold', 'received', 'notReceived', 'wishlist', 'completed', 'abandoned'];
-const outcomeButtons = (p, action = '') => Object.entries(outcomes).map(([key, name]) =>
-  `<button type="button" class="opt" data-k="${key}" ${action} aria-pressed="${disposition(p) === key}">${name}</button>`
-).join('');
-/* A status that is not one of the seven — an import that went wrong, a restore
+const ORDER = ['started', 'onHold', 'received', 'notReceived', 'wishlist', 'completed', 'destashed', 'gifted', 'abandoned'];
+const MILESTONES = [['date_ordered', 'Ordered'], ['date_received', 'Received'],
+  ['date_started', 'Started'], ['date_completed', 'Completed'],
+  ['date_destashed', 'Destashed'], ['date_gifted', 'Gifted']];
+
+// Only one transfer can be current, even if a different date was entered first.
+function dateChange(field, value) {
+  const change = { [field]: value || null };
+  if (value && field === 'date_destashed') change.date_gifted = null;
+  if (value && field === 'date_gifted') change.date_destashed = null;
+  return change;
+}
+
+/* A status that is not one of the known statuses — an import that went wrong, a restore
    from an older file — used to take the whole project page down with
    "cannot read properties of undefined". A missing status is worth showing
    badly, not worth a blank screen. */
@@ -692,8 +703,8 @@ function daysText(from, to, precomputed) {
    would slip past unnoticed. */
 const FORM_FIELDS = ['title', 'artist', 'special', 'brand', 'source', 'width_in', 'height_in',
   'colors', 'drills', 'price', 'shipping', 'tax', 'sold_price', 'progress', 'notes', 'shop',
-  'date_ordered', 'date_received', 'date_started', 'date_completed', 'disposition_on', 'disposition_note'];
-const FORM_SEGS = ['status', 'shape', 'coverage', 'currency', 'outcome'];
+  'date_ordered', 'date_received', 'date_started', 'date_completed', 'date_destashed', 'date_gifted', 'disposition_note'];
+const FORM_SEGS = ['status', 'shape', 'coverage', 'currency'];
 
 function readForm() {
   const out = {};
@@ -959,7 +970,7 @@ function logbookGroups() {
                  && (!bucket.minCm || edge(p) >= bucket.minCm)
                  && (!bucket.maxCm || edge(p) <= bucket.maxCm)));
 
-  /* Seven sections, most of them empty most of the time, is a lot of nothing to
+  /* Nine sections, most of them empty most of the time, is a lot of nothing to
      scroll past. They are rendered all the same and hidden in CSS, so a drag
      still has somewhere to drop — the body gets a class while one is live. */
   const showEmpty = S.filter === 'all' && !q && !lbActive();
@@ -1382,7 +1393,7 @@ async function chRefresh() {
 }
 
 const chValName = (f, v) => f === 'tags' ? S.tags.find(t=>t.id===v)?.name || 'Removed tag' : (f === 'shop' ? (shopById(v) || {}).name || v : v);
-const ownedKits = () => S.projects.filter(p => isOwned(p) || p.status === 'completed');
+const ownedKits = () => S.projects.filter(p => isOwned(p) || wasCompleted(p));
 
 /** What can be tapped for a field: [stored value, what it is called]. */
 function chOptions(f) {
@@ -1879,10 +1890,6 @@ route(/^#\/p\/(\d+)$/, async (id) => {
     ]
   };
 
-  const outcome = p.status === 'wishlist' ? 'owned' : disposition(p);
-  const dates = [['date_ordered', 'Ordered'], ['date_received', 'Received'],
-                 ['date_started', 'Started'], ['date_completed', 'Completed']];
-  if (outcome !== 'owned') dates.push(['disposition_on', outcomes[outcome]]);
   const costs = [['Price', p.price], ['Shipping', p.shipping], ['Tax', p.tax]].filter(([, v]) => v != null);
   const total = costs.reduce((n, [, v]) => n + Number(v || 0), 0);
 
@@ -1912,7 +1919,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       <div class="pad" style="padding-top:18px">
         <button class="statuspill" style="background:${stVar(p.status)}"
                 data-act="statusmenu" data-id="${p.id}" aria-haspopup="menu">
-          <span class="dot" style="background:${stDot(p.status)}"></span>${h(statusOf(p.status).label)}${outcome === 'owned' ? '' : ' · ' + outcomes[outcome]}
+          <span class="dot" style="background:${stDot(p.status)}"></span>${h(statusOf(p.status).label)}
           ${svg('chev', 14, 2.2)}</button>
         <span class="stars shown live" aria-label="Rating">${
           [1, 2, 3, 4, 5].map((n) => `<button data-act="setrating" data-id="${p.id}" data-k="${n}"
@@ -1961,7 +1968,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
         <div class="tool-actions"><button class="chip" data-go="#/chart/${p.id}">Analyse a chart</button>
           <button class="chip" data-go="#/queue">Painting queue</button>
           <button class="chip" data-go="#/compare/${p.id}">Compare sizes</button></div>
-        ${estimate && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
+        ${estimate && isOwned(p) && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
           <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
             estimate.hours === 0 ? 'Finished' : num(Math.ceil(estimate.hours * 10) / 10) + ' hours estimated'}</summary>
           ${estimate.remaining != null ? `<p>${num(estimate.remaining)} drills left · ${estimate.estimated ? 'estimated' : 'recorded'} count</p>` : ''}
@@ -1979,7 +1986,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           <!-- Each row IS the control. Correcting a date used to mean opening a
                disclosure, finding one of four fields, and pressing Save; the
                date was always a real picker, it was just three taps away. -->
-          <div class="panel pad-in">${dates.map(([k, l]) => `
+          <div class="panel pad-in">${MILESTONES.map(([k, l]) => `
             <!-- a div, not a label. A label forwards a second, synthetic click to
                  the control it names, and the input already covers the whole row —
                  so the tap opened the picker and the forwarded click shut it again. -->
@@ -2190,7 +2197,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       clearTimeout(t);
       t = setTimeout(() => api('/projects/' + p.id, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ progress: v, ...(v >= 100 ? { status: 'completed', date_completed: p.date_completed || today() } : {}) })
+        body: JSON.stringify({ progress: v, ...(v >= 100 && !isTransfer(p.status) ? { status: 'completed', date_completed: p.date_completed || today() } : {}) })
       }), 400);
     };
   }
@@ -2384,8 +2391,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
       <details class="sect" open>
         <summary><span class="label" style="margin:0">Dates</span>
           <span class="sub tnum">${(() => {
-            const set = [['Ordered', p.date_ordered], ['Received', p.date_received],
-                         ['Started', p.date_started], ['Completed', p.date_completed]]
+            const set = MILESTONES.map(([key,label]) => [label,p[key]])
               .filter(([, v]) => v);
             const holds = parseHolds(p);
             const bits = set.length ? [`${set[set.length - 1][0]} ${h(dateText(set[set.length - 1][1]))}`] : ['Nothing logged'];
@@ -2393,19 +2399,11 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
             return bits.join(' · ');
           })()}</span></summary>
         <div class="grid2" style="margin-top:10px">
-          ${[['date_ordered', 'Ordered'], ['date_received', 'Received'],
-             ['date_started', 'Started'], ['date_completed', 'Completed']].map(([k, l]) => `
+          ${MILESTONES.map(([k, l]) => `
             <div><span style="display:block;margin-bottom:5px;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-mute)">${l}</span>
             <input class="fld" type="date" id="${k}" value="${h(p[k] || '')}"></div>`).join('')}
         </div>
-        <div id="transfer" ${p.status === 'wishlist' ? 'hidden' : ''}>
-          <div class="opts outcomes" id="outcome" data-was="${disposition(p)}">${outcomeButtons(p)}</div>
-          <label id="transfer-date" ${disposition(p) === 'owned' ? 'hidden' : ''}>
-            <span class="label" id="transfer-label">${outcomes[disposition(p)]} date</span>
-            <input class="fld" type="date" id="disposition_on" value="${h(p.disposition_on)}">
-          </label>
-          ${p.disposition_note ? f('disposition_note', 'Transfer note', p.disposition_note) : ''}
-        </div>
+        ${p.disposition_note ? f('disposition_note', 'Transfer note', p.disposition_note) : ''}
         <p id="datenote" style="margin:8px 2px 0;font-size:12px;line-height:1.45;color:var(--ink-mute)"></p>
         ${(() => {
           const holds = parseHolds(p);
@@ -2501,7 +2499,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
 
   /* Status and dates describe the same journey, so changing either updates the
      other in front of you rather than silently on save. */
-  const DATE_IDS = ['date_ordered', 'date_received', 'date_started', 'date_completed'];
+  const DATE_IDS = MILESTONES.map(([key]) => key);
   const seg = (g) => document.querySelector(`#${g} .opt[aria-pressed="true"]`)?.dataset.k ?? null;
   const readDates = () => {
     const o = { status: seg('status') };
@@ -2525,37 +2523,24 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
     }
     noteDates();
   }
-  function datesChanged() {
-    const want = statusFromDates(readDates());
-    setStatusButtons(want);
+  function datesChanged(e) {
+    const el = e.target;
+    const change = dateChange(el.id, el.value);
+    for (const [key, value] of Object.entries(change)) document.getElementById(key).value = value || '';
+    const d = readDates();
+    // Correcting a different milestone must not undo an undated legacy sale.
+    if (!isTransfer(d.status) || 'date_gifted' in change || 'date_destashed' in change)
+      setStatusButtons(statusFromDates(d));
     noteDates();
   }
-  const transferDate = document.getElementById('disposition_on');
-  const chooseOutcome = next => {
-    if (next === seg('outcome')) return;
-    const change = outcomeChange({ disposition: seg('outcome'), disposition_on: transferDate.value }, next, today());
-    document.querySelectorAll('#outcome .opt').forEach(o => o.setAttribute('aria-pressed', o.dataset.k === next));
-    transferDate.value = change.disposition_on || '';
-    noteDates();
-  };
-  document.getElementById('outcome').onclick = e => {
-    const b = e.target.closest('.opt');
-    if (b) chooseOutcome(b.dataset.k);
-  };
   document.getElementById('sold_price').oninput = e => {
-    if (e.target.value.trim() && seg('status') !== 'wishlist') chooseOutcome('destashed');
+    if (!e.target.value.trim() || seg('status') === 'destashed') return;
+    setStatusButtons('destashed');
+    statusChanged('destashed');
   };
   function noteDates() {
-    const next = seg('outcome');
-    document.getElementById('transfer').hidden = seg('status') === 'wishlist';
-    document.getElementById('transfer-date').hidden = next === 'owned';
-    document.getElementById('transfer-label').textContent = outcomes[next] + ' date';
     const n = document.getElementById('datenote');
-    if (!n) return;
-    const d = readDates();
-    n.textContent = `Status follows these dates — currently ${
-      { notReceived: 'not received', received: 'received, not started',
-        started: 'started', completed: 'completed' }[statusFromDates(d)]}.`;
+    if (n) n.textContent = 'Current status · ' + statusOf(seg('status')).label;
   }
   DATE_IDS.forEach((id) => { const el = document.getElementById(id); if (el) el.onchange = datesChanged; });
   noteDates();
@@ -3188,8 +3173,6 @@ function paintStatusMenu() {
       <div class="grab"></div>
       <div class="pad" style="padding-bottom:6px"><h2 style="font-size:19px">Status</h2></div>
       <div class="scroll pad" style="padding-bottom:calc(16px + var(--safe-b))">
-        ${project.status === 'wishlist' ? '' :
-          `<div class="opts outcomes">${outcomeButtons(project, 'data-act="setoutcome"')}</div>`}
         ${ALL_STATUSES.map((k) => `
           <button class="checkrow" data-act="setstatus" data-id="${id}" data-k="${k}"
                   style="min-height:52px"${project && project.status === k ? ' aria-current="true"' : ''}>
@@ -4772,14 +4755,9 @@ async function handleClick(e) {
       // a percentage outside 0-100 is a typo, not an instruction
       progress: (() => { const n = numOf('progress'); return n == null ? null : Math.min(100, Math.max(0, Math.round(n))); })()
     };
-    if (body.status !== 'wishlist') {
-      const next = seg('outcome');
-      const changed = next !== document.getElementById('outcome').dataset.was;
-      // Choosing In stash after entering a price overrides the legacy sale rule.
-      if (changed || (next === 'owned' && body.sold_price != null)) body.disposition = next;
-      if (changed || next !== 'owned') body.disposition_on = val('disposition_on') || null;
-      if (val('disposition_note') !== undefined) body.disposition_note = val('disposition_note') || null;
-    }
+    body.date_destashed = val('date_destashed') || null;
+    body.date_gifted = val('date_gifted') || null;
+    if (val('disposition_note') !== undefined) body.disposition_note = val('disposition_note') || null;
     if (!document.getElementById('progress')) delete body.progress;
     // sent even when empty: unlinking is a change like any other
     body.dac_handle = titleEl.dataset.handle || null;
@@ -4826,16 +4804,6 @@ async function handleClick(e) {
     paintStatusMenu();
   }
   else if (act === 'closestatus') { S.statusFor = null; paintStatusMenu(); }
-  else if (act === 'setoutcome') {
-    const project = S.statusFor;
-    S.statusFor = null; paintStatusMenu();
-    if (!project) return;
-    const patch = outcomeChange(project, el.dataset.k, today());
-    if (!patch.disposition) return;
-    await api('/projects/' + project.id, { method: 'PATCH', body: JSON.stringify(patch) });
-    toast(outcomes[patch.disposition]);
-    render();
-  }
   else if (act === 'setstatus') {
     const id = Number(el.dataset.id);
     const project = S.statusFor || await api('/projects/' + id);
@@ -4860,9 +4828,9 @@ async function handleClick(e) {
   }
   else if (act === 'setdate') {
     const project = await api('/projects/' + el.dataset.id);
-    const dates = { [el.dataset.k]: el.value || null };
-    // the same rule the form and the drag use, so a date means one thing
-    const status = el.dataset.k === 'disposition_on' ? project.status : statusFromDates({ ...project, ...dates });
+    const dates = dateChange(el.dataset.k, el.value);
+    const keep = isTransfer(project.status) && !('date_gifted' in dates || 'date_destashed' in dates);
+    const status = keep ? project.status : statusFromDates({ ...project, ...dates });
     await api('/projects/' + el.dataset.id, { method: 'PATCH',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...dates, status }) });
     toast(status === project.status ? 'Date saved' : `Date saved · now ${statusOf(status).short}`);

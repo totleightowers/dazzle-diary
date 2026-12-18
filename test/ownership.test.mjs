@@ -1,93 +1,99 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mount} from './mount.mjs';
-import {isOwned,sales,disposition} from '../app/core/ownership.js';
-import {available} from '../app/core/queue.js';
-import {evaluate} from '../app/core/challenges.js';
-test('original sale records still count and currencies stay separate',()=>{
-  assert.equal(isOwned({sold_price:42}),false);
+import { mount } from './mount.mjs';
+import * as db from '../app/local/idb.js';
+import { currentProject, isOwned, sales } from '../app/core/ownership.js';
+import { ALL_STATUSES, applyStatus, wasCompleted } from '../app/core/status.js';
+import { available } from '../app/core/queue.js';
+import { evaluate } from '../app/core/challenges.js';
+
+test('legacy sale prices, notes and gifts are recognised without inventing dates', async () => {
+  const m = await mount();
   assert.equal(isOwned({sold_price:0}),false);
   assert.equal(isOwned({sold_price:''}),true);
-  assert.equal(disposition({disposition:'sold'}),'destashed');
-  assert.equal(disposition({disposition:'destashed'}),'destashed');
   assert.equal(isOwned({sold_price:42,disposition:'owned'}),true);
-  assert.equal(isOwned({status:'wishlist'}),false);
-  assert.equal(available({disposition:'gifted'}),false);
-  const sold=['GBP','USD'].map(sale_currency=>({sale_currency,sold_price:10,disposition:'sold'}));
-  assert.equal(sales(sold).length,2);
-  assert.equal(evaluate({},[{id:1,status:'received',sold_price:10}]).eligible.length,0);
+  assert.equal(currentProject({sold_price:10}).date_destashed,null);
+  assert.equal(sales(['GBP','USD'].map(sale_currency=>({sale_currency,sold_price:10,disposition:'sold'}))).length,2);
+  for (const [i,disposition] of ['gifted','sold','destashed'].entries()) {
+    const old = {id:i+1, title:'Old '+i, status:'received', disposition, disposition_note:'Spring fair',
+      disposition_on:'2026-04-23', sold_price:i ? 5 : null, sale_currency:'CAD'};
+    const status = i ? 'destashed' : 'gifted';
+    if (i===0) await db.put('projects',old);
+    else await m.api('/restore',{method:'POST',body:{projects:[old]}});
+    const row = (await m.api('/projects')).find(p=>p.title===old.title);
+    assert.equal(row.status,status);
+    assert.equal(row['date_'+status],old.disposition_on);
+    assert.equal(available(row),false);
+    assert.equal(evaluate({},[row]).eligible.length,0);
+    await m.go('#/p/'+row.id+'/edit');
+    assert.equal(m.find('#disposition_note').value,old.disposition_note);
+    await m.tap('[data-act="save"]');
+    const after = await m.api('/projects/'+row.id);
+    for (const key of ['disposition','disposition_note','disposition_on','sale_currency','sold_price'])
+      assert.equal(after[key],old[key],key);
+    assert.equal(after.status,status);
+  }
 });
-test('disposition preserves activity, cost and dates but removes current work',async()=>{
-  const m=await mount({width:360});
-  const p=await m.seed({status:'started',title:'Gift',drills:1000,progress:40,price:50});
-  const patch=body=>m.api('/projects/'+p.id,{method:'PATCH',body});
-  const gift=await patch({disposition:'gifted'});
-  assert.equal(gift.status,'started');
-  const s=await m.api('/summary');
+
+test('a sale removes remaining work but preserves past activity and cost', async () => {
+  const m = await mount();
+  const p = await m.seed({status:'started',title:'New work',drills:1000,progress:40,price:50});
+  const patch = body => m.api('/projects/'+p.id,{method:'PATCH',body});
+  const sold = await patch({sold_price:9,sale_currency:'USD'});
+  assert.equal(sold.status,'destashed');
+  assert.ok(sold.date_destashed);
+  const s = await m.api('/summary');
   assert.equal(s.totals.remaining,0);
   assert.equal(s.forecast.remaining,0);
   assert.equal(s.totals.placed,400);
   assert.equal(s.totals.spendBy[0].total,50);
-  await patch({disposition:'owned',progress:100});
-  const sold=await patch({disposition:'sold',sold_price:9,sale_currency:'USD'});
-  assert.equal(sold.status,'completed');
-  assert.ok(sold.date_completed);
-  await m.api('/restore',{method:'POST',body:{projects:[{...sold,id:99,title:'Another'}]}});
-  assert.equal((await m.api('/summary')).totals.sales[0].total,18);
-  await m.go('#/p/'+p.id);
-  assert.match(m.find('.statuspill').textContent,/Completed · Destashed/);
-  assert.ok(!m.find('#ownership-save'));
+  const restored = await patch(applyStatus(sold,'started','2026-04-01'));
+  assert.equal(restored.date_destashed,null);
+  assert.equal(restored.sold_price,9);
+  assert.equal(isOwned(restored),true);
+  assert.equal((await m.api('/summary')).totals.remaining,600);
 });
 
-for (const width of [320, 1028]) {
-  test(`transfer status and timeline keep the original completion at ${width}`, async () => {
+for (const width of [320,1028]) {
+  test(`one status and one timeline retain a finished kit at ${width}px`, async () => {
     const m = await mount({width});
-    const p = await m.seed({title:'Autumn '+width, status:'completed', date_completed:'2026-03-05', progress:100});
+    const p = await m.seed({title:'Autumn '+width,status:'completed',date_completed:'2026-03-05',progress:100});
+    const get = () => m.api('/projects/'+p.id);
     await m.go('#/p/'+p.id);
-    const choose = async k => {
-      await m.tap('[data-act="statusmenu"]');
-      await m.tap(`[data-act="setoutcome"][data-k="${k}"]`);
-    };
-    await choose('gifted');
-    const date = m.find('[data-act="setdate"][data-k="disposition_on"]');
-    assert.match(date.parentElement.textContent,/Gifted/);
-    date.value = '2026-04-01';
+    assert.ok(!m.find('#ownership-save'));
+    await m.tap('[data-act="statusmenu"]');
+    assert.equal(m.all('[data-act="setstatus"]').length,9);
+    assert.ok(!m.find('[data-act="setoutcome"]'));
+    await m.tap('[data-act="setstatus"][data-k="gifted"]');
+    assert.equal((await get()).status,'gifted');
+    const date = m.find('[data-act="setdate"][data-k="date_gifted"]');
+    date.value='2026-04-01';
     date.dispatchEvent({type:'change',target:date});
     await m.settle();
-    const saved = () => m.api('/projects/'+p.id);
-    assert.equal((await saved()).disposition_on,'2026-04-01');
-    await choose('destashed');
-    const row = await saved();
-    assert.equal(row.disposition_on,'2026-04-01');
+    const row=await get();
+    assert.equal(row.date_gifted,'2026-04-01');
     assert.equal(row.date_completed,'2026-03-05');
-    assert.equal(row.progress,100);
-    assert.equal(row.status,'completed');
-    assert.equal(row.sold_price ?? null,null);
-    await choose('owned');
-    assert.equal((await saved()).disposition_on,null);
-    assert.equal((await saved()).date_completed,'2026-03-05');
+    assert.equal(wasCompleted(row),true);
+    assert.deepEqual(evaluate({},[row]).done,[row]);
+    assert.ok((await m.api('/summary?year=2026&month=03')).totals.done);
+    assert.equal(available(row),false);
     await m.go('#/p/'+p.id+'/edit');
+    assert.equal(m.all('#status .opt').length,ALL_STATUSES.length);
     assert.equal(m.all('#sold_price').length,1);
-    await m.tap('#outcome [data-k="destashed"]');
-    m.find('#disposition_on').value = '2026-06-03';
-    m.find('#sold_price').value = '10';
+    await m.tap('#status [data-k="destashed"]');
+    assert.equal(m.find('#date_gifted').value,'');
+    m.find('#date_destashed').value='2026-06-03';
+    m.find('#sold_price').value='10';
     await m.tap('[data-act="save"]');
-    assert.equal((await saved()).disposition_on,'2026-06-03');
-    assert.equal((await saved()).sold_price,10);
+    const sale=await get();
+    assert.equal(sale.date_destashed,'2026-06-03');
+    assert.equal(sale.sold_price,10);
+    assert.equal(sale.status,'destashed');
+    assert.equal(sale.date_completed,'2026-03-05');
+    assert.equal(sale.progress,100);
+    await m.go('#/');
+    assert.ok(m.find('[data-act="filter"][data-k="gifted"]'));
+    assert.ok(m.find('[data-act="filter"][data-k="destashed"]'));
+    assert.equal((await m.api('/projects?status=destashed')).some(x=>x.id===p.id),true);
   });
 }
-
-test('restoring a previous sale keeps the original note, currency, date and amount', async () => {
-  const m = await mount();
-  const title = 'Archived sale';
-  const old = {title, status:'received', disposition:'sold', disposition_note:'Spring fair',
-    disposition_on:'2026-04-23', sold_price:5, sale_currency:'CAD'};
-  await m.api('/restore',{method:'POST',body:{projects:[{...old,id:788}]}});
-  const row = (await m.api('/projects')).find(p=>p.title===title);
-  await m.go('#/p/'+row.id+'/edit');
-  assert.equal(m.find('#disposition_note').value,old.disposition_note);
-  assert.equal(m.find('#outcome [aria-pressed="true"]').dataset.k,'destashed');
-  await m.tap('[data-act="save"]');
-  const after = await m.api('/projects/'+row.id);
-  for (const key of Object.keys(old)) assert.equal(after[key],old[key],key);
-});

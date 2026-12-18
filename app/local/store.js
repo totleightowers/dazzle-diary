@@ -7,7 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
-import { isOwned, disposition, remainingDrills, sales } from '../core/ownership.js';
+import { isOwned, currentProject, remainingDrills, sales } from '../core/ownership.js';
 import { mergeQueue, available } from '../core/queue.js';
 import { transition, stop } from '../core/timer.js';
 import { readLegend } from '../core/legend.js';
@@ -22,7 +22,7 @@ import { buildPreview } from '../core/import.js';
 import { readXlsx, looksLikeXlsx } from '../core/xlsx.js';
 import { parseDacWorkbook, isDacWorkbook } from '../core/dacworkbook.js';
 import { parseDacOrders } from '../core/dacorders.js';
-import { parseHolds, applyStatus } from '../core/status.js';
+import { parseHolds, applyStatus, isTransfer, wasCompleted } from '../core/status.js';
 import { estimateDrills } from '../core/estimate.js';
 import { stashForecast } from '../core/forecast.js';
 import { drillKind, byDrill, drillQuery, drillMatches } from '../core/drills.js';
@@ -205,7 +205,7 @@ async function hifiCovers(row) {
    the thumbnail. Catch them up, once each. */
 export async function upgradeCovers(onProgress) {
   await catalogue();
-  const rows = await idb.all('projects');
+  const rows = await projects();
   let done = 0;
   for (const row of rows) {
     if (!needsHifi(row)) continue;
@@ -268,7 +268,7 @@ async function colourFacts(rows) {
    only fields that are still empty get filled. */
 export async function backfillSpec(onProgress) {
   await catalogue();
-  const rows = await idb.all('projects');
+  const rows = await projects();
   let done = 0;
   for (const row of rows) {
     if (!row.dac_handle || !needsSpec(row)) continue;
@@ -294,7 +294,7 @@ export async function backfillSpec(onProgress) {
 /** Fetch covers for any project still missing one. Safe to call repeatedly. */
 export async function backfillCovers(onProgress) {
   await catalogue();
-  const rows = await idb.all('projects');
+  const rows = await projects();
   let done = 0;
   for (const row of rows) {
     if (!row.dac_handle) continue;
@@ -447,11 +447,12 @@ async function syncOne(shop, job, want) {
 
 /* ------------------------------------------------------------- projects */
 const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in','height_in','colors','drills',
-  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress','grid','tags','location','disposition','disposition_on','disposition_note','sale_currency',
+  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress','grid','tags','location','date_destashed','date_gifted','disposition_note','sale_currency',
   'date_ordered','date_received','date_started','date_completed','order_ref','order_total','order_items',
   'order_flag','dac_handle','shop','cover','covers','cover_hifi','notes','holds','rating'];
 
-const projects = () => idb.all('projects');
+const projects = async () => (await idb.all('projects')).map(currentProject);
+const getProject = async id => currentProject(await idb.get('projects', id));
 const emptyStock = {version:1,revision:0,rows:[]};
 const getTags = async () => await idb.get('meta','tags-v1') || [];
 
@@ -473,7 +474,7 @@ async function withPhotos(p) {
 async function recountHours(projectId) {
   const mins = (await idb.byIndex('sessions', 'project_id', projectId))
     .reduce((n, x) => n + (Number(x.minutes) || 0), 0);
-  const row = await idb.get('projects', projectId);
+  const row = await getProject(projectId);
   if (!row) return 0;
   const hours = Math.round(mins / 60 * 100) / 100;
   if (row.hours !== hours) { row.hours = hours; row.updated_at = nowIso(); await idb.put('projects', row); }
@@ -579,7 +580,7 @@ async function recordProgress(projectId, before, after, drills) {
    shelf. A project already on hold, finished or abandoned is left alone: those
    are things you have said about it, and an hour's work does not unsay them. */
 async function startedByWorkingOnIt(projectId) {
-  const row = await idb.get('projects', projectId);
+  const row = await getProject(projectId);
   if (!row) return;
   if (!['wishlist', 'notReceived', 'received'].includes(row.status)) return;
   const today = nowIso().slice(0, 10);
@@ -596,7 +597,7 @@ async function startedByWorkingOnIt(projectId) {
 async function migrateHours() {
   if (await idb.get('meta', 'sessionsMigrated')) return 0;
   let made = 0;
-  for (const row of await idb.all('projects')) {
+  for (const row of await projects()) {
     const mins = Math.round((Number(row.hours) || 0) * 60);
     if (mins <= 0) continue;
     if ((await idb.byIndex('sessions', 'project_id', row.id)).length) continue;
@@ -940,7 +941,7 @@ export async function localApi(path, opts = {}) {
     let updated = 0, kept = 0;
     for (const k of kits) {
       if (!k.priceUpdate) continue;
-      const row = await idb.get('projects', Number(k.duplicateId));
+      const row = await getProject(Number(k.duplicateId));
       if (!row) continue;
       if (row.price_source === 'you') { kept++; continue; }
       if (k.price == null || (Math.abs(Number(row.price) - Number(k.price)) < 0.005
@@ -959,7 +960,7 @@ export async function localApi(path, opts = {}) {
     const kits = json().kits || [];
     let filled = 0, fields = 0;
     for (const k of kits) {
-      const row = await idb.get('projects', Number(k.duplicateId));
+      const row = await getProject(Number(k.duplicateId));
       if (!row) continue;
       const patch = importFills(row, k);
       const keys = Object.keys(patch);
@@ -1034,7 +1035,7 @@ export async function localApi(path, opts = {}) {
   if (p === '/spares') {
     if (m === 'GET') return await idb.get('meta','spares') || emptyStock;
     const op = json();
-    if (op.row?.project_id && !await idb.get('projects',op.row.project_id)) throw new Error('Unknown project.');
+    if (op.row?.project_id && !await getProject(op.row.project_id)) throw new Error('Unknown project.');
     return idb.updateMeta('spares', (state=emptyStock)=>adjust(state,op));
   }
 
@@ -1099,6 +1100,8 @@ export async function localApi(path, opts = {}) {
     const ts = nowIso();
     const row = { created_at: ts, updated_at: ts, hours: 0, progress: 0 };
     for (const f of PROJECT_FIELDS) if (body[f] !== undefined) row[f] = body[f];
+    if (!isTransfer(row.status) && row.status !== 'wishlist' && row.sold_price != null && row.sold_price !== '')
+      row.status = 'destashed';
     if (row.grid) row.progress = gridProgress(row.grid);
     /* The rule that a status implies its earlier dates ran when a status was
        CHANGED and not when a project was created, so anything added from the
@@ -1113,7 +1116,7 @@ export async function localApi(path, opts = {}) {
       for (const [k, v] of Object.entries(implied))
         if (k.startsWith('date_') && v && !row[k]) row[k] = v;
     }
-    if (Number(row.progress) >= 100 && row.status !== 'completed' && row.status !== 'abandoned') {
+    if (Number(row.progress) >= 100 && row.status !== 'completed' && row.status !== 'abandoned' && !isTransfer(row.status)) {
       row.status = 'completed';
       if (!row.date_completed) row.date_completed = ts.slice(0, 10);
     }
@@ -1121,7 +1124,7 @@ export async function localApi(path, opts = {}) {
     estimateIfEmpty(row);
     const id = await idb.put('projects', row);
     if (Number(row.progress) > 0) await recordProgress(id, 0, row.progress, row.drills);
-    return withPhotos(await idb.get('projects', id));
+    return withPhotos(await getProject(id));
   }
 
   if (p === '/pace' && m === 'GET') {
@@ -1134,7 +1137,7 @@ export async function localApi(path, opts = {}) {
   const pm = p.match(/^\/projects\/(\d+)$/);
   if (pm) {
     const id = Number(pm[1]);
-    const row = await idb.get('projects', id);
+    const row = await getProject(id);
     if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
     if (m === 'GET') return withPhotos(row);
     if (m === 'PATCH') {
@@ -1147,6 +1150,13 @@ export async function localApi(path, opts = {}) {
         throw new Error('Switch to percentage tracking first.');
       }
       const wasStatus = row.status;
+      if (!body.status && body.sold_price != null && body.sold_price !== '' && row.status !== 'wishlist')
+        body.status = 'destashed';
+      if (body.status && body.status !== wasStatus) {
+        const changes = applyStatus(row, body.status, nowIso().slice(0, 10));
+        for (const field of ['date_destashed', 'date_gifted'])
+          if (!(field in body) && field in changes) body[field] = changes[field];
+      }
       const wasPrice = row.price ?? null;
       // pointing a project at a different listing makes the old pictures wrong;
       // a cover you chose yourself is yours and survives the relink
@@ -1186,7 +1196,7 @@ export async function localApi(path, opts = {}) {
          on the project page enforced it and the form did not, so the form could
          leave a project at 100% and still Started with no completion date. The
          rule belongs here, where every route passes through. */
-      if (Number(row.progress) >= 100 && row.status !== 'completed' && row.status !== 'abandoned') {
+      if (Number(row.progress) >= 100 && row.status !== 'completed' && row.status !== 'abandoned' && !isTransfer(row.status)) {
         row.status = 'completed';
         if (!row.date_completed) row.date_completed = nowIso().slice(0, 10);
       }
@@ -1235,7 +1245,7 @@ export async function localApi(path, opts = {}) {
 
   const lg = p.match(/^\/projects\/(\d+)\/legend$/);
   if (lg && ['PUT','DELETE'].includes(m)) {
-    const row = await idb.get('projects', Number(lg[1]));
+    const row = await getProject(Number(lg[1]));
     if (!row) throw new Error('Unknown kit.');
     if (m==='DELETE') delete row.local_legend;
     else {
@@ -1246,7 +1256,7 @@ export async function localApi(path, opts = {}) {
     return {ok:true};
   }
   if (lg && m === 'GET') {
-    const row = await idb.get('projects', Number(lg[1]));
+    const row = await getProject(Number(lg[1]));
     if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
     const v = await variantOf(row);
     const all = (await idb.get('meta', 'legends')) || {};
@@ -1276,7 +1286,7 @@ export async function localApi(path, opts = {}) {
   const cv = p.match(/^\/projects\/(\d+)\/cover$/);
   if (cv) {
     const id = Number(cv[1]);
-    const row = await idb.get('projects', id);
+    const row = await getProject(id);
     if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
     const previous = row.cover;
     const gallery = (() => { try { return JSON.parse(row.covers || '[]'); } catch { return []; } })();
@@ -1335,7 +1345,7 @@ export async function localApi(path, opts = {}) {
   const holdAdd = p.match(/^\/projects\/(\d+)\/holds$/);
   if (holdAdd && m === 'POST') {
     const id = Number(holdAdd[1]);
-    const row = await idb.get('projects', id);
+    const row = await getProject(id);
     if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
     const b = json();
     const held = String(b.held || '').slice(0, 10);
@@ -1345,6 +1355,7 @@ export async function localApi(path, opts = {}) {
     if (restarted && restarted < held)
       throw Object.assign(new Error('It cannot be picked up before it was put down.'), { status: 400 });
     const list = parseHolds(row);
+    if (!restarted && isTransfer(row.status)) throw new Error('Use a restart date for a past hold.');
     if (!restarted && list.some(x => !x.restarted))
       throw Object.assign(new Error('It is already on hold.'), { status: 400 });
     list.push({ held, restarted });
@@ -1359,7 +1370,7 @@ export async function localApi(path, opts = {}) {
   const holdDel = p.match(/^\/projects\/(\d+)\/holds\/(\d+)$/);
   if (holdDel && m === 'DELETE') {
     const id = Number(holdDel[1]);
-    const row = await idb.get('projects', id);
+    const row = await getProject(id);
     if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
     const list = parseHolds(row);
     const i = Number(holdDel[2]);
@@ -1377,7 +1388,7 @@ export async function localApi(path, opts = {}) {
   const sess = p.match(/^\/projects\/(\d+)\/sessions$/);
   if (sess && m === 'POST') {
     const id = Number(sess[1]);
-    if (!await idb.get('projects', id)) throw Object.assign(new Error('Not found'), { status: 404 });
+    if (!await getProject(id)) throw Object.assign(new Error('Not found'), { status: 404 });
     const b = json();
     const minutes = Math.round(Number(b.minutes) || 0);
     if (minutes <= 0) throw Object.assign(new Error('How long was the session?'), { status: 400 });
@@ -1390,7 +1401,7 @@ export async function localApi(path, opts = {}) {
     });
     await recountHours(id);
     await startedByWorkingOnIt(id);
-    return { id: sid, hours: (await idb.get('projects', id)).hours };
+    return { id: sid, hours: (await getProject(id)).hours };
   }
 
   const ds = p.match(/^\/sessions\/(\d+)$/);
@@ -1472,7 +1483,7 @@ export async function localApi(path, opts = {}) {
     if (m === 'POST') {
       const b = json();
       const id = Number(b.project_id);
-      const row = await idb.get('projects', id);
+      const row = await getProject(id);
       if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
       return idb.updateMeta('timer', current=>{
         if (current) throw new Error('Stop the timer on '+current.title+' first.');
@@ -1526,23 +1537,25 @@ export async function localApi(path, opts = {}) {
     const KEEP_MINE = new Set(['progress', 'grid', 'hours', 'notes', 'sold_price', 'id', 'created_at']);
     let updated = 0, fieldsChanged = 0;
     for (const source of data.projects) {
-      const row = {...source};
+      const row = { ...currentProject(source) };
       if ('tags' in row) row.tags = (Array.isArray(row.tags) ? row.tags : []).map(x=>tagMap.get(x)).filter(Boolean);
       const key = keyOf(row);
       if (here.has(key)) {
         const id = here.get(key);
         idMap.set(row.id, id);
-        const mine = await idb.get('projects', id);
+        const mine = await getProject(id);
         if (mine) {
           let touched = false;
           if (row.tags) {
             row.tags = [...new Set([...(mine.tags || []), ...row.tags])];
             if (row.tags.length === (mine.tags || []).length) delete row.tags;
           }
-          if (mine.disposition || mine.sold_price != null && mine.sold_price !== '') {
-            for (const f of ['disposition','disposition_on','disposition_note','sale_currency']) delete row[f];
-          } else if (disposition(row)==='destashed' && row.disposition && row.sold_price!=null) {
-            mine.sold_price=row.sold_price;
+          // A stale backup must not bring a transferred kit back into the stash.
+          if (isTransfer(mine.status)) {
+            for (const f of ['status','date_destashed','date_gifted','disposition','disposition_on','disposition_note','sale_currency'])
+              delete row[f];
+          } else if (row.status === 'destashed' && mine.sold_price == null && row.sold_price != null) {
+            mine.sold_price = row.sold_price;
           }
           if (mine.local_legend) delete row.local_legend;
           if (mine.location) delete row.location;
@@ -1645,7 +1658,7 @@ export async function localApi(path, opts = {}) {
       for (const row of data.projects) {
         const pid = idMap.get(row.id);
         if (!pid || !ownHere.has(row.cover)) continue;
-        const mine = await idb.get('projects', pid);
+        const mine = await getProject(pid);
         if (!mine || isOwnCover(mine.cover)) continue;      // a choice made here wins
         mine.cover = row.cover;
         mine.updated_at = nowIso();
@@ -1717,7 +1730,7 @@ export async function localApi(path, opts = {}) {
     let covers = 0, coversMissing = 0;
     try { covers = await backfillCovers(); } catch { /* recoverable: the next sync retries */ }
     for (const [, pid] of idMap) {
-      const row = await idb.get('projects', pid);
+      const row = await getProject(pid);
       if (row && !onDisk(row.cover)) coversMissing++;
     }
 
@@ -1756,7 +1769,7 @@ export async function localApi(path, opts = {}) {
        "the dearest kit I own" is. So money and canvas size are about the stash,
        duration and pace are about what you finished, and the few that are worth
        both ways say so in their own name. */
-    const finished = rows.filter(r => r.status === 'completed' && inPeriod(r.date_completed));
+    const finished = rows.filter(r => wasCompleted(r) && inPeriod(r.date_completed));
     const acquiredInPeriod = owned.filter(r => inPeriod(acquired(r)));
     const retained = rows.filter(isOwned);
     const scope = period ? acquiredInPeriod : retained;
@@ -1842,7 +1855,7 @@ export async function localApi(path, opts = {}) {
     // diamonds placed: finished canvases, plus part-done ones when nothing is
     // filtering — partial progress carries no date, so it belongs to no month
     const placedAll = Math.round(owned.filter(r => r.status !== 'abandoned').reduce((n, r) =>
-      n + (r.status === 'completed' ? (Number(r.drills) || 0)
+      n + (wasCompleted(r) ? (Number(r.drills) || 0)
                                     : (Number(r.drills) || 0) * (Number(r.progress) || 0) / 100), 0));
     /* Diamonds placed inside a period, from the recorded changes: each one
        carries the percentage before and after and the drill count at the time.
@@ -1871,7 +1884,7 @@ export async function localApi(path, opts = {}) {
     const undated = owned.filter(r => !acquired(r)).length;
 
     const allDates = [
-      ...rows.flatMap(r => [r.date_completed, r.date_started, acquired(r)]),
+      ...rows.flatMap(r => [r.date_completed, r.date_started, r.date_destashed, r.date_gifted, acquired(r)]),
       ...sessions.map(x => x.on)
     ].filter(d => typeof d === 'string' && /^\d{4}-\d{2}/.test(d));
     const years = [...new Set(allDates.map(d => d.slice(0, 4)))].sort().reverse();
@@ -1959,10 +1972,10 @@ export async function localApi(path, opts = {}) {
       oldestUnfinishedKits: rankKits(1, unfinishedKits), newestUnfinishedKits: rankKits(-1, unfinishedKits),
       currencies: Object.keys(spentPer).length,
       totals: {
-        done: period ? finished.length : rows.filter(r => r.status === 'completed').length,
+        done: period ? finished.length : rows.filter(r => wasCompleted(r)).length,
         bought: period ? bought.length : retained.length,
         disposed:owned.length-retained.length,
-        sales:sales(rows.filter(r=>inPeriod(r.disposition_on))),
+        sales:sales(rows.filter(r=>inPeriod(r.date_destashed))),
         placed, partial: !period,
         days: dayset.size,
         hours: Math.round(mins / 60 * 10) / 10,
@@ -2287,12 +2300,12 @@ export async function localApi(path, opts = {}) {
       if (!artistProgress.has(key)) artistProgress.set(key, { artist, n: 0, completed: false });
       const a = artistProgress.get(key);
       a.n++;
-      if (r.status === 'completed') a.completed = true;
+      if (wasCompleted(r)) a.completed = true;
     }
     const artistsToTry = [...artistProgress.values()].filter(a => !a.completed)
       .sort((a, b) => b.n - a.n || a.artist.localeCompare(b.artist))
       .map(({ artist, n }) => ({ artist, n }));
-    const placed = Math.round(owned.reduce((n, r) => n + (r.status === 'completed'
+    const placed = Math.round(owned.reduce((n, r) => n + (wasCompleted(r)
       ? (Number(r.drills) || 0)
       : (Number(r.drills) || 0) * (Number(r.progress) || 0) / 100), 0));
     const sum = (f, list = bought) => list.reduce((n, r) => n + (Number(r[f]) || 0), 0);
@@ -2300,7 +2313,7 @@ export async function localApi(path, opts = {}) {
     return {
       projects: rows.length, wishlist: rows.length - bought.length,
       drills: sum('drills'), hours: sum('hours'), spend: sum('price'),
-      completed: rows.filter(r => r.status === 'completed').length,
+      completed: rows.filter(r => wasCompleted(r)).length,
       artistsToTry,
       artistsOwned: artistProgress.size,
       placed,
@@ -2332,9 +2345,10 @@ export async function localApi(path, opts = {}) {
     const tags = await getTags();
     for (const r of rows) {
       r.tags = assigned(r,tags).map(t=>t.name).join(' | ');
-      r.disposition=r.status==='wishlist'?'':disposition(r);
+      delete r.disposition;
+      delete r.disposition_on;
     }
-    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>!['grid','local_legend'].includes(k)), 'tags','location','disposition','disposition_on','disposition_note','sold_price','sale_currency'])];
+    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>!['grid','local_legend'].includes(k)), 'tags','location','date_destashed','date_gifted','disposition_note','sold_price','sale_currency'])];
     const esc = (v) => v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
     return { __csv: [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n') };
   }
