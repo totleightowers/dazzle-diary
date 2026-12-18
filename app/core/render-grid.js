@@ -140,6 +140,20 @@ function nearestShade(rgba, offset, palette) {
   return shade;
 }
 
+// Sparkle or compression can move nearly identical samples either side of
+// the midpoint between two shades. For subtle changes, require the samples
+// to span at least half the gap in the direction of the matched colours.
+function changed(rgba, shades, i, j) {
+  if (shades && shades[i]===shades[j]) return false;
+  const x=4*i, y=4*j;
+  const dr=rgba[x]-rgba[y], dg=rgba[x+1]-rgba[y+1], db=rgba[x+2]-rgba[y+2];
+  if (Math.max(Math.abs(dr),Math.abs(dg),Math.abs(db))>=28) return true;
+  if (!shades) return false;
+  const a=shades[i], b=shades[j];
+  const r=(a>>16)-(b>>16), g=((a>>8)&255)-((b>>8)&255), blue=(a&255)-(b&255);
+  return 2*(dr*r+dg*g+db*blue) >= r*r+g*g+blue*blue;
+}
+
 // Both estimates use the same neighbours, sections and exclusions.
 export function confettiMap(rgba, cols, rows, grid, colours) {
   const palette=kitPalette(colours);
@@ -152,10 +166,7 @@ export function confettiMap(rgba, cols, rows, grid, colours) {
   function compare(i,j) {
     const a=region[i], b=region[j];
     if (a<0 || b<0) return;
-    const x=4*i, y=4*j;
-    const diff = Number(shades ? shades[i]!==shades[j] :
-      Math.max(Math.abs(rgba[x]-rgba[y]),Math.abs(rgba[x+1]-rgba[y+1]),
-        Math.abs(rgba[x+2]-rgba[y+2])) >= 28);
+    const diff = Number(changed(rgba,shades,i,j));
     pairs++;
     changes+=diff;
     if (a===b) {

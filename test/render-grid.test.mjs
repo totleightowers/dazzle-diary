@@ -84,6 +84,19 @@ test('distinct saved shades count even below the visual threshold',()=>{
   assert.deepEqual(confettiMap(samples,2,2,grid,[...palette].reverse()),matched);
 });
 
+test('small shifts across a palette boundary do not create false confetti',()=>{
+  const browns=[{hex:'#624b45'},{hex:'#653919'}];
+  // A single render colour can straddle both matches under a highlight.
+  const samples=new Uint8ClampedArray([96,63,46,255,104,71,54,255]);
+  assert.equal(confettiMap(samples,2,1,null,browns).changes,0);
+  const shades=[{hex:'#000000'},{hex:'#140000'}];
+  for (const [low,high,expected] of [[9,11,0],[5,15,1],[0,20,1]]) {
+    const pair=image(2,1,x=>x?high:low);
+    assert.equal(confettiMap(pair,2,1,null,shades).changes,expected);
+    assert.equal(confettiMap(pair,2,1,null,shades.slice().reverse()).changes,expected);
+  }
+});
+
 test('palette matching uses the nearest shade once per drill and respects exclusions',()=>{
   const samples=new Uint8ClampedArray([
     0,0,0,255, 32,32,32,255, 0,0,230,255, 0,255,0,255, 0,0,0,0
