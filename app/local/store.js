@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { gridProgress } from '../core/progress-grid.js';
 import * as idb from './idb.js';
 import { SHOPS, shopById, toRow } from '../core/shops.js';
 import { norm } from '../core/match.js';
@@ -423,7 +424,7 @@ async function syncOne(shop, job, want) {
 
 /* ------------------------------------------------------------- projects */
 const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in','height_in','colors','drills',
-  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress',
+  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress','grid',
   'date_ordered','date_received','date_started','date_completed','order_ref','order_total','order_items',
   'order_flag','dac_handle','shop','cover','covers','cover_hifi','notes','holds','rating'];
 
@@ -1024,6 +1025,7 @@ export async function localApi(path, opts = {}) {
     const ts = nowIso();
     const row = { created_at: ts, updated_at: ts, hours: 0, progress: 0 };
     for (const f of PROJECT_FIELDS) if (body[f] !== undefined) row[f] = body[f];
+    if (row.grid) row.progress = gridProgress(row.grid);
     /* The rule that a status implies its earlier dates ran when a status was
        CHANGED and not when a project was created, so anything added from the
        catalogue kept the default status and arrived with no dates at all. Those
@@ -1057,6 +1059,12 @@ export async function localApi(path, opts = {}) {
     if (m === 'PATCH') {
       const body = json();
       const was = Number(row.progress) || 0;
+      if (body.grid) {
+        body.grid.previous = row.grid?.previous ?? was;
+        body.progress = gridProgress(body.grid);
+      } else if (row.grid && body.grid !== null && 'progress' in body && Number(body.progress) !== was) {
+        throw new Error('Switch to percentage tracking first.');
+      }
       const wasStatus = row.status;
       const wasPrice = row.price ?? null;
       // pointing a project at a different listing makes the old pictures wrong;
@@ -1406,7 +1414,7 @@ export async function localApi(path, opts = {}) {
        Only fields the backup actually has a value for are touched, and your own
        progress, hours and notes are never overwritten. */
     // `hours` is derived from sessions now, so a backup's copy must not win
-    const KEEP_MINE = new Set(['progress', 'hours', 'notes', 'sold_price', 'id', 'created_at']);
+    const KEEP_MINE = new Set(['progress', 'grid', 'hours', 'notes', 'sold_price', 'id', 'created_at']);
     let updated = 0, fieldsChanged = 0;
     for (const row of data.projects) {
       const key = keyOf(row);
@@ -1431,6 +1439,10 @@ export async function localApi(path, opts = {}) {
       }
       const copy = { ...row };
       delete copy.id;
+      if (copy.grid) {
+        try { copy.progress = gridProgress(copy.grid); }
+        catch { delete copy.grid; } // retain the backup percentage if geometry is unreadable
+      }
       // The filenames in the backup belong to the machine it came from; this
       // app stores covers under its own name. Keeping them produced broken
       // images, so drop both and re-fetch below.
