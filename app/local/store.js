@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { mergeQueue, available } from '../core/queue.js';
 import { transition, stop } from '../core/timer.js';
 import { readLegend } from '../core/legend.js';
 import { adjust, mergeStock } from '../core/spares.js';
@@ -993,6 +994,15 @@ export async function localApi(path, opts = {}) {
     return { job: job.id };
   }
 
+  if (p === '/queue') {
+    const items=await idb.get('meta','queue') || [];
+    if (m==='GET') return items;
+    const ids=new Map((await projects()).filter(r=>available(r) || items.some(x=>x.id===r.id)).map(r=>[r.id,r.id]));
+    const next=mergeQueue([],json().items,ids);
+    await idb.put('meta',next,'queue');
+    return next;
+  }
+
   if (p === '/spares') {
     if (m === 'GET') return await idb.get('meta','spares') || emptyStock;
     const op = json();
@@ -1176,6 +1186,7 @@ export async function localApi(path, opts = {}) {
          on a canvas you deleted are not hours you worked. */
       for (const x of await idb.byIndex('sessions', 'project_id', id)) await idb.del('sessions', x.id);
       for (const x of await idb.byIndex('progress', 'project_id', id)) await idb.del('progress', x.id);
+      await idb.updateMeta('queue',(items=[])=>items.filter(x=>x.id!==id));
       await idb.updateMeta('spares',(s=emptyStock)=>({...s,revision:s.revision+1,rows:s.rows
         .filter(r=>r.kind!=='need' || r.project_id!==id)
         .map(r=>r.project_id===id ? {...r,project_id:null} : r)}));
@@ -1540,6 +1551,7 @@ export async function localApi(path, opts = {}) {
       added++;
     }
 
+    if (Array.isArray(data.queue)) await idb.updateMeta('queue',(list=[])=>mergeQueue(list,data.queue,idMap));
     if (Array.isArray(data.spares?.rows))
       await idb.updateMeta('spares',(s=emptyStock)=>mergeStock(s,data.spares.rows,idMap));
 

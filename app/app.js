@@ -1,3 +1,4 @@
+import { showQueue } from './queue.js';
 import { elapsed } from './core/timer.js';
 import { showRecap } from './recap.js';
 import { readLegend, legendText } from './core/legend.js';
@@ -991,6 +992,7 @@ function logbookFilters() {
       ? shops.map((sh) => chip('lbshop', sh.id, sh.name, f.shop === sh.id, sh.id)).join('') : '')}
     ${row('Tag', S.tags.map(t=>chip('lbtags',h(t.id),t.name,f.tags===t.id)).join(''))}
     ${row('Location', [...new Set(S.projects.map(p=>p.location).filter(Boolean))].map(x=>chip('lblocation',h(x),x,f.location===x)).join(''))}
+    <button class="chip" data-go="#/queue">Painting queue</button>
     <button class="chip" data-go="#/tags">Manage tags</button>
     ${row('Drill shape', ['Round', 'Square'].map((sh) => chip('lbshape', sh, sh, f.shape === sh)).join(''))}
     ${row('Canvas size (longest edge)', SIZE_BUCKETS.map((b) => chip('lbsize', b.k, b.label, f.size === b.k)).join(''))}
@@ -1337,6 +1339,8 @@ function paintChallenges() {
    Built by tapping, like the filters — typing a formula on a phone is nobody's
    idea of fun. The draft lives here rather than in the page, so every tap can
    repaint the screen without losing what has been put together. */
+route(/^#\/queue$/, async ()=>showQueue($out,topbar('Painting queue',{back:'#/',sub:true}),h,today(),render,toast));
+
 const CH = { key: null, id: null, draft: null, edit: null, adding: null, preset: null,
              picksOpen: false, find: '', pfind: '', preview: null };
 
@@ -1929,6 +1933,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           <div class="tool-actions"><button class="btn primary" id="save-tags">Save</button>
             <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
         </details>
+        <button class="chip" data-go="#/queue">Painting queue</button>
         ${estimate && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
           <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
             estimate.hours === 0 ? 'Finished' : num(Math.ceil(estimate.hours * 10) / 10) + ' hours estimated'}</summary>
@@ -4481,7 +4486,7 @@ async function handleClick(e) {
         .map(({ sections, summary, ...c }) => c);
       const json = JSON.stringify({ version: 4, exportedAt: new Date().toISOString(),
                                     projects, photos, sessions, progress, covers, prefs, legends, drills,
-                                    challenges, spares:await api('/spares'), tags:await api('/tags') });
+                                    challenges, queue:await api('/queue'), spares:await api('/spares'), tags:await api('/tags') });
       const blob = new Blob([json], { type: 'application/json' });
       say('Writing the file…');
       const where = await saveToPhone('dazzle-diary-backup.json', blob);
