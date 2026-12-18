@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {analyse} from '../app/core/confetti.js';
+import {makeGrid} from '../app/core/progress-grid.js';
+import {mount} from './mount.mjs';
+test('orthogonal metrics on known symbols',()=>{
+  const uniform=analyse('A A\nA A').total;
+  assert.equal(uniform.switches,0);
+  assert.equal(uniform.entropy,0);
+  assert.equal(uniform.small,0);
+  const check=analyse('A B\nB A').total;
+  assert.equal(check.switches,1);
+  assert.equal(check.entropy,1);
+  assert.equal(check.small,1);
+  assert.equal(analyse('A A\nB B').total.switches,.5);
+  assert.equal(analyse('A A B\nA A B').total.small,1/3);
+});
+test('unequal edges, blank and unknown denominators',()=>{
+  const grid=makeGrid(3,2,2,2);
+  const chart=analyse('A A B\n? . C',grid);
+  assert.equal(chart.sections[0].coverage,2/3);
+  assert.equal(chart.sections[1].switches,1);
+  grid.cells[1]=null;
+  assert.equal(analyse('A A B\n? . C',grid).total.edges,1);
+  assert.equal(analyse('? .').total.switches,null);
+  assert.equal(analyse(''),null);
+  assert.throws(()=>analyse('x '.repeat(100001)));
+  assert.throws(()=>analyse('A B\nC'));
+});
+test('input stays on the page and can be corrected',async()=>{
+  const m=await mount({width:360});
+  const p=await m.seed({title:'Chart',status:'started'});
+  await m.go('#/chart/'+p.id);
+  m.find('#symbols').value='A ? B';
+  await m.tap('#analyse');
+  assert.match(m.text(),/Partial/);
+  m.find('#symbols').value='A A B';
+  await m.tap('#analyse');
+  assert.match(m.text(),/1\/2 different/);
+  assert.ok(!JSON.stringify(await m.api('/projects')).includes('A A B'));
+});

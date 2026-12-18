@@ -891,3 +891,9 @@ In Logbook filters choose **Share catalogue**. Select your wishlist, owned or co
 ## Compare sizes
 
 Open Compare sizes from Browse results or a project. Search your logbook and downloaded shop catalogues, select up to four paintings and rotate individual outlines. Areas are relative to the first known size. Unknown dimensions have no outline. Reported size can include margins and may differ from the painted area. All outlines share one proportional scale. Rotation and selection last only for this view.
+
+## Chart experiment
+
+Choose **Analyse a chart** on a project. Paste permissioned labels separated by spaces and line breaks, up to 100,000 cells. A dot means blank and a question mark means unknown. Correct any labels and recalculate. Leaving discards the chart and results. No chart, photo or labels are uploaded. This experiment accepts text only.
+
+The whole chart includes neighbouring pairs across section boundaries. Each individual section counts only its own pairs, so section totals may differ from whole-chart results. Blank sections are masked. A high switching fraction suggests more colour changes. Colour variety and the fraction in small connected patches describe different aspects of the pattern. Sparse samples can be misleading. See [Chart metrics](CHART_METRICS.md).
