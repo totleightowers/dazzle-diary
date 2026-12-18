@@ -839,3 +839,7 @@ wishlist kits, and uses only kits with saved colour lists.
 On a project choose **Track by sections**. Enter the canvas and section sizes in the same units, with the width across the top. Choose full-width rows if you work in strips. Preview and mark the work already done, then save to replace the percentage. Until you save, leaving discards the preview. Each save records a change in percentage once.
 
 Tap a section to apply the selected percentage or mark it blank. Undo and Reset affect the preview. Scroll inside large grids. Edge sections count by their actual area and blanks are excluded. The picture is a guide and small sections expand to stay tappable. Estimates assume even drill density. Only finishing all included sections reaches 100%. Switching back removes the grid and lets you keep the estimate or restore the original percentage. JSON backups include sections. A merge keeps your current device’s progress and grid.
+
+## Work left
+
+Open **Work left** on a project. Dazzle divides positive drill changes by total time logged on the same project and days, skipping days over 12 hours. It needs three timed days and at least an hour. Otherwise it checks completed kits of the same known shape. Corrections, unlogged time and estimates can affect accuracy. Enter hours per week for a possible finish date from today. The weekly budget stays on this device. The monthly stash forecast is separate.

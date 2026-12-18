@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { pace, paceSamples } from '../core/pace.js';
 import { gridProgress } from '../core/progress-grid.js';
 import * as idb from './idb.js';
 import { SHOPS, shopById, toRow } from '../core/shops.js';
@@ -1048,6 +1049,13 @@ export async function localApi(path, opts = {}) {
     const id = await idb.put('projects', row);
     if (Number(row.progress) > 0) await recordProgress(id, 0, row.progress, row.drills);
     return withPhotos(await idb.get('projects', id));
+  }
+
+  if (p === '/pace' && m === 'GET') {
+    const rows = await projects();
+    const samples = paceSamples(rows, await idb.all('sessions'), await idb.all('progress'));
+    const id = Number(url.searchParams.get('id'));
+    return Object.fromEntries(rows.filter(r => !id || r.id === id).map(r => [r.id, pace(r, samples)]));
   }
 
   const pm = p.match(/^\/projects\/(\d+)$/);
