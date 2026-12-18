@@ -2,6 +2,7 @@
  * Turning an order-history CSV into projects. Pure: the catalogue and the
  * existing logbook arrive through `cat` and `existing`.
  */
+import { orderKey, refreshCounts } from './order-match.js';
 import { parseOrders } from './csv.js';
 import { resolveFragments, disambiguate, norm, cmFromIn, round2 } from './match.js';
 import { estimateDrills } from './estimate.js';
@@ -58,7 +59,7 @@ function resolveLine(cat, line) {
 export function buildPreview(cat, existing, input, shopName = 'Diamond Art Club', known = new Map(), prefCurrency = 'GBP') {
   // a CSV's text, or orders already read out of a spreadsheet
   const { orders, warnings, orderCount = orders.length, cancelledCount = 0 } = typeof input === 'string' ? parseOrders(input) : input;
-  const kits = [], skipped = [];
+  const kits = [], skipped = [], occurrences = new Map();
   let lineCount = 0;
 
   for (const order of orders) {
@@ -142,8 +143,7 @@ export function buildPreview(cat, existing, input, shopName = 'Diamond Art Club'
       const p = k.p, r = k.r;
       const { price, source, currency } = priceFor(k);
       const dupeId = existing.get(norm(p.title));
-      kits.push({
-        key: `${order.ref}::${r.title}`,
+      const kit = {
         title: p.title, rawTitle: r.title,
         orderRef: order.ref, orderDate: order.date, orderTotal: order.total,
         orderItems: resolved.length, currency, orderCurrency: order.currency, flag,
@@ -151,7 +151,7 @@ export function buildPreview(cat, existing, input, shopName = 'Diamond Art Club'
         handle: p.handle, shop: p.shop, shopName,
         artist: p.artist, cover: p.image,
         uncertain: !!(p.options && !p.shape) || ((r.candidates || []).length > 1 && !confident && !r.pinned),
-        qty: r.line ? r.line.qty : 1,
+        qty: r.line?.qty || 1,
         pinned: !!r.pinned,
         alternatives: (() => {
           const all = [...(r.candidates || []), ...(r.variants || [])];
@@ -177,30 +177,25 @@ export function buildPreview(cat, existing, input, shopName = 'Diamond Art Club'
         width_cm: cmFromIn(p.width_in), height_cm: cmFromIn(p.height_in),
         status: statusFor(order.fulfillmentStatus),
         duplicate: dupeId != null, duplicateId: dupeId ?? null
-      });
+      };
+      if (!Number.isSafeInteger(kit.qty) || kit.qty<1 || kit.qty>10000)
+        throw new Error('Check the quantity on order ' + order.ref);
+      const cents = r.line?.totalCents;
+      for (let i=0; i<kit.qty; i++) {
+        const key=orderKey(kit,r.line?.variant,occurrences);
+        const amount=price!=null && Number.isSafeInteger(cents)
+          ? (Math.floor(cents/kit.qty)+(i<cents%kit.qty ? 1 : 0))/100 : price;
+        kits.push({...kit,key,copy:i+1,price:amount,alternatives:kit.alternatives?.map(a=>({...a})) || null});
+      }
     }
   }
 
-  const newKits = kits.filter(k => !k.duplicate);
-  return {
-    warnings,
-    summary: {
-      orders: orderCount, cancelledOrders: cancelledCount, lines: lineCount, kits: kits.length,
-      newKits: newKits.length, duplicates: kits.length - newKits.length,
-      skipped: skipped.length,
-      received: newKits.filter(k => k.status === 'received').length,
-      notReceived: newKits.filter(k => k.status === 'notReceived').length,
-      multiItemOrders: orders.filter(o => o.fragments.length > 1).length,
-      flagged: orders.filter(o => o.paymentStatus && o.paymentStatus !== 'paid')
-                     .map(o => ({ ref: o.ref, status: o.paymentStatus, total: o.total })),
-      pricing: {
-        exact: newKits.filter(k => k.priceSource === 'order').length,
-        allocated: newKits.filter(k => k.priceSource === 'allocated').length,
-        list: newKits.filter(k => k.priceSource === 'catalogue').length,
-        none: newKits.filter(k => !k.priceSource).length
-      },
-      uncertain: newKits.filter(k => k.uncertain).length
-    },
-    kits, skipped
-  };
+  const preview = { warnings, kits, skipped, summary: {
+    orders:orderCount, cancelledOrders:cancelledCount, lines:lineCount, skipped:skipped.length,
+    multiItemOrders:orders.filter(o=>o.fragments.length>1).length,
+    flagged:orders.filter(o=>o.paymentStatus && o.paymentStatus!=='paid')
+      .map(o=>({ref:o.ref,status:o.paymentStatus,total:o.total}))
+  }};
+  refreshCounts(preview);
+  return preview;
 }

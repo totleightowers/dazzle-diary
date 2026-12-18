@@ -125,6 +125,7 @@ export function parseDacOrders(raw) {
     // shipping/tax/duties proportionally across all items (including supplies).
     for (const l of lines) {
       l.paid = currency ? Math.round((l.paidCents + (itemTotal ? extras * l.paidCents / itemTotal : 0)) / l.qty) / 100 : null;
+      if (currency && l.qty>1) l.totalCents=Math.round(l.paidCents + (itemTotal ? extras*l.paidCents/itemTotal : 0));
       delete l.paidCents;
     }
     orders.push({ ref, date: date.slice(0, 10), paymentStatus: text(o.financial_status, 80).toLowerCase(),

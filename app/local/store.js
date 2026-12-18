@@ -18,6 +18,7 @@ import { gridProgress } from '../core/progress-grid.js';
 import * as idb from './idb.js';
 import { SHOPS, shopById, toRow } from '../core/shops.js';
 import { norm } from '../core/match.js';
+import { reconcile, canLink, refreshCounts } from '../core/order-match.js';
 import { buildPreview } from '../core/import.js';
 import { readXlsx, looksLikeXlsx } from '../core/xlsx.js';
 import { parseDacWorkbook, isDacWorkbook } from '../core/dacworkbook.js';
@@ -877,7 +878,7 @@ export async function localApi(path, opts = {}) {
     if (!cache.rows.some(r => r.shop === shop))
       throw Object.assign(new Error('Sync the catalogue first so orders can be matched.'), { status: 409 });
     const rows = (await projects()).filter(r => (r.shop || 'dac') === shop);
-    const existing = new Map(rows.map(r => [norm(r.title), r.id]));
+    const existing = new Map();
     const known = new Map();
     for (const r of rows) if (r.dac_handle) known.set(norm(r.title), r.dac_handle);
     const s = shopById(shop);
@@ -900,6 +901,8 @@ export async function localApi(path, opts = {}) {
     }
     const preview = buildPreview(catFor(shop), existing, input, s ? s.name : 'Diamond Art Club', known, pref);
 
+    reconcile(preview.kits, rows);
+    refreshCounts(preview);
     /* An order history knows things about projects you already have — when you
        ordered them above all. The import only ever created what was missing and
        skipped the rest as duplicates, so a second import could not answer the
@@ -943,6 +946,20 @@ export async function localApi(path, opts = {}) {
     preview.summary.fillable = [...(preview.kits || []), ...(preview.skipped || [])]
       .filter(k => k.fillCount > 0).length;
     return preview;
+  }
+
+  // A manual match records only the identity of this order line. Filling in
+  // missing details and changing prices remain separate choices.
+  if (p === '/import/link' && m === 'POST') {
+    const {id,kit} = json();
+    const row = await getProject(Number(id));
+    if (!row || !kit?.key || !canLink(row,kit) ||
+        (await projects()).some(x=>x.id!==row.id && x.import_key===kit.key))
+      throw new Error('This copy already has a different match. Review the order again.');
+    row.import_key=kit.key;
+    row.updated_at=nowIso();
+    await idb.put('projects',row);
+    return {id:row.id,title:row.title,status:row.status};
   }
 
   /* Correcting a price is its own decision, kept apart from the blanks-only
@@ -1000,14 +1017,14 @@ export async function localApi(path, opts = {}) {
           job.done = ++i;
           job.message = `Fetching covers · ${i} of ${kits.length}`;
         }
-        const seen = new Set((await projects()).map(r => (r.title || '').toLowerCase() + '::' + (r.order_ref || '')));
+        const seen = new Set((await projects()).map(r=>r.import_key).filter(Boolean));
         const ts = nowIso();
         for (const k of kits) {
-          const key = k.title.toLowerCase() + '::' + (k.orderRef || '');
-          if (seen.has(key)) continue;
+          const key = k.key;
+          if (!key || k.duplicate || seen.has(key)) continue;
           seen.add(key);
           await idb.put('projects', {
-            title: k.title, artist: k.artist ?? null, status: k.status || 'notReceived',
+            import_key:key, title: k.title, artist: k.artist ?? null, status: k.status || 'notReceived',
             shape: k.shape ?? null, coverage: k.coverage ?? null,
             width_in: k.width_in ?? null, height_in: k.height_in ?? null,
             colors: k.colors ?? null, drills: k.drills ?? null,
