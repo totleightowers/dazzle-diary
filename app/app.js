@@ -1,5 +1,5 @@
 import { isOwned } from './core/ownership.js';
-import { chartPage } from './chart.js';
+import { chartPage, fullPictures } from './chart.js';
 import { comparePage } from './compare.js';
 import { exportPage } from './catalogue-export.js';
 import { available as canQueue } from './core/queue.js';
@@ -1834,7 +1834,7 @@ route(/^#\/tags(?:\/(\d+))?$/, async id => {
 
 route(/^#\/chart\/(\d+)$/, async id=>{
   const p=await api('/projects/'+id);
-  chartPage($out,topbar('Chart experiment',{back:'#/p/'+id,sub:true}),p.grid);
+  chartPage($out,topbar('Confetti preview',{back:'#/p/'+id,sub:true}),p);
 });
 
 /* =============================================================== #/p/:id */
@@ -1968,7 +1968,8 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           <div class="tool-actions"><button class="btn primary" id="save-tags">Save</button>
             <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
         </details>
-        <div class="tool-actions"><button class="chip" data-go="#/chart/${p.id}">Analyse a chart</button>
+        <div class="tool-actions">
+          ${fullPictures(p).length ? `<button class="chip" data-go="#/chart/${p.id}">Confetti preview</button>` : ''}
           ${canQueue(p) ? `<button class="chip" id="queue-membership">${queueLabel()}</button>` : ''}
           <button class="chip" data-go="#/compare/${p.id}">Compare sizes</button></div>
         ${estimate && isOwned(p) && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">

@@ -27,15 +27,20 @@ test('unequal edges, blank and unknown denominators',()=>{
   assert.throws(()=>analyse('x '.repeat(100001)));
   assert.throws(()=>analyse('A B\nC'));
 });
-test('input stays on the page and can be corrected',async()=>{
-  const m=await mount({width:360});
-  const p=await m.seed({title:'Chart',status:'started'});
+
+test('confetti preview requires a full-size local shop original, including direct navigation',async()=>{
+  const m=await mount({width:320});
+  const p=await m.seed({title:'Chart',status:'received',cover_hifi:3,cover:'own-kept.jpg',
+    covers:JSON.stringify(['own-kept.jpg','kit-full2.jpg','kit-full3.jpg','https://shop.example/kit-full3.jpg'])});
+  m.files.set('covers/own-kept.jpg','personal');
+  m.files.set('covers/kit-full2.jpg','old');
+  await m.go('#/p/'+p.id);
+  assert.equal(m.find('[data-go="#/chart/'+p.id+'"]'),null);
   await m.go('#/chart/'+p.id);
-  m.find('#symbols').value='A ? B';
-  await m.tap('#analyse');
-  assert.match(m.text(),/Partial/);
-  m.find('#symbols').value='A A B';
-  await m.tap('#analyse');
-  assert.match(m.text(),/1\/2 different/);
-  assert.ok(!JSON.stringify(await m.api('/projects')).includes('A A B'));
+  assert.match(m.text(),/full-size shop picture/);
+  assert.equal(m.find('#symbols'),null);
+  assert.equal(m.find('#render-preview'),null);
+  m.files.set('covers/kit-full3.jpg','original');
+  await m.go('#/p/'+p.id);
+  assert.ok(m.find('[data-go="#/chart/'+p.id+'"]'));
 });

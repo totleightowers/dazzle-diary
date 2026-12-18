@@ -1143,3 +1143,12 @@ select.fld {
 .size-board svg {display:block;width:100%;aspect-ratio:1;margin:10px 0}
 .size-board .panel {padding:10px}
 .size-board .chip {margin:4px 0;max-width:100%}
+
+.confetti-scroll { overflow: auto; max-height: 58vh; }
+.confetti-map { display: grid; gap: 2px; font: 700 13px var(--sans, sans-serif); }
+.confetti-map span { display:grid; place-items:center; border-radius:4px; background:var(--line-soft); }
+.confetti-map [data-level="0"] { background:#f8eee0; color:#41233e; }
+.confetti-map [data-level="1"] { background:#f7cca7; color:#41233e; }
+.confetti-map [data-level="2"] { background:#eb9877; color:#36132f; }
+.confetti-map [data-level="3"] { background:#a44259; color:white; }
+.confetti-map [data-level="4"] { background:#502044; color:white; }
