@@ -18,7 +18,7 @@ import { drillKind } from './drills.js';
 
 const HEX = /^#?([0-9a-f]{6})$/i;
 
-function rgb(hex) {
+export function rgb(hex) {
   const m = HEX.exec(String(hex || '').trim());
   if (!m) return null;
   const n = parseInt(m[1], 16);

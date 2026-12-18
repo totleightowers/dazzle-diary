@@ -70,6 +70,47 @@ test('one sample per drill averages facets and ignores small colour differences'
   sample[3]=0;
   assert.equal(confettiMap(drillColours(sample,2,1),2,1).pairs,0);
 });
+
+test('distinct saved shades count even below the visual threshold',()=>{
+  const samples=image(2,2,(x,y)=>100+20*((x+y)%2));
+  const palette=[{hex:'#640000'},{hex:'780000'},{hex:'#780000',finish:'AB'}];
+  const grid=makeGrid(2,2,2,2);
+  const visual=confettiMap(samples,2,2,grid);
+  const matched=confettiMap(samples,2,2,grid,palette);
+  assert.equal(visual.changes,0);
+  assert.equal(matched.paletteSize,2);
+  assert.deepEqual(matched.sections,[{pairs:4,changes:4}]);
+  assert.deepEqual([matched.pairs,matched.changes],[4,4]);
+  assert.deepEqual(confettiMap(samples,2,2,grid,[...palette].reverse()),matched);
+});
+
+test('palette matching uses the nearest shade once per drill and respects exclusions',()=>{
+  const samples=new Uint8ClampedArray([
+    0,0,0,255, 32,32,32,255, 0,0,230,255, 0,255,0,255, 0,0,0,0
+  ]);
+  const palette=[{hex:'#000000'},{hex:'#0000ff'},{hex:'#00FF00'}];
+  const grid=makeGrid(5,1,2,1);
+  const result=confettiMap(samples,5,1,grid,palette);
+  assert.deepEqual([result.pairs,result.changes],[3,2]);
+  assert.deepEqual(result.sections,[{pairs:1,changes:0},{pairs:1,changes:1},{pairs:0,changes:0}]);
+  grid.cells[1]=null;
+  const masked=confettiMap(samples,5,1,grid,palette);
+  assert.deepEqual([masked.pairs,masked.changes],[1,0]);
+  assert.equal(confettiMap(samples,5,1,grid).changes,1);
+});
+
+test('missing, incomplete and indistinguishable palettes preserve the visual map',()=>{
+  const samples=image(4,2,x=>[0,27,55,90][x]);
+  const original=confettiMap(samples,4,2);
+  const black={hex:'#000000'}, white={hex:'#FFFFFF'};
+  assert.equal(original.paletteSize,0);
+  assert.equal(original.changes,4);
+  for (const palette of [null,[],47,[black],[white,{hex:'ffffff'}],[{code:'310'},{code:'B5200'}],
+    [black,white,null],[black,white,{hex:'#abcxyz'}],[black,white,{hex:null}]]) {
+    assert.deepEqual(confettiMap(samples,4,2,null,palette),original);
+  }
+});
+
 test('whole and partial sections exclude blanks and never join row ends',()=>{
   const g=makeGrid(3,2,2,2);
   const bytes=image(3,2,(x,y)=>255*((x+y)%2));

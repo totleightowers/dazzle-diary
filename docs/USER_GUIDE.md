@@ -915,6 +915,8 @@ Open Compare sizes from Browse results or a project. Search your logbook and dow
 
 Open **Confetti preview** on a painting with full-size shop pictures saved on this device. The app looks through them for a regular drill grid, even when the shop has resized the render. It uses the pattern in the picture, so you can leave your saved drill count alone. Check the picture and choose a different one if your kit has several versions. A shop’s original artwork may have no visible drills, even at full size.
 
+**Kit palette** means each drill in the picture is matched to the closest shade in the painting’s saved drill list. Identical swatches count as one shade even if the finishes differ. If any swatches are missing or there are fewer than two distinct shades, **Visual estimate** compares colours directly in the picture. A colour count alone won’t enable palette matching. The preview checks the saved list each time you open it.
+
 Use the map to pick a busier patch or a calmer one. The numbers estimate how often adjacent drills look different, as percentages. Higher numbers and darker colours mean more changes. The map follows your saved sections or shows eight rows and eight columns. A dash means there are no neighbours to compare. Keep the picture and your section layout in the same orientation.
 
 Everything runs locally. The preview skips personal covers, progress photos, thumbnails and missing files. Similar shades can look identical and sparkle can make a colour look different. The preview leaves your progress and finish estimates alone. See [how the estimate works](CHART_METRICS.md).
