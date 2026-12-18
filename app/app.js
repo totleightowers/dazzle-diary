@@ -1,3 +1,4 @@
+import { finishDate } from './core/pace.js';
 import { wireSections } from './sections.js';
 import { api, isStandalone } from './api.js';
 import { FAMILY_SWATCH, FAMILIES } from './core/colourstats.js';
@@ -1763,7 +1764,8 @@ async function challengeTap(act, el) {
 
 /* =============================================================== #/p/:id */
 route(/^#\/p\/(\d+)$/, async (id) => {
-  const p = await api('/projects/' + id);
+  const [p, estimates] = await Promise.all([api('/projects/' + id), api('/pace?id=' + id)]);
+  const estimate = estimates[id];
   /* A cover is cached the first time a project uses one, and that can fail —
      no connection, a shop that has moved its pictures. Rather than show a
      blank hero, borrow the listing's own image until the cache catches up. */
@@ -1881,6 +1883,16 @@ route(/^#\/p\/(\d+)$/, async (id) => {
         </div>` : ''}
         ${p.status !== 'wishlist' || p.grid ? '<div id="sections" class="panel pad-in"></div>' : ''}
 
+        ${estimate && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
+          <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
+            estimate.hours === 0 ? 'Finished' : num(Math.ceil(estimate.hours * 10) / 10) + ' hours estimated'}</summary>
+          ${estimate.remaining != null ? `<p>${num(estimate.remaining)} drills left · ${estimate.estimated ? 'estimated' : 'recorded'} count</p>` : ''}
+          ${estimate.reason ? `<p>${h(estimate.reason)}</p>` : ''}
+          ${estimate.rate ? `<p>${h(estimate.source)} · ${estimate.days} timed days · ${num(estimate.minutes)} min ·
+            ${num(Math.round(estimate.rate))} drills/hour${estimate.sampleEstimated ? ' (includes estimates)' : ''}</p>
+            <label class="tool-fields">Hours per week<input id="weekly" type="number" min="0.1" max="168" step="any" inputmode="decimal"></label>
+            <p id="scenario" aria-live="polite">Enter a weekly budget for a possible finish date.</p>` : ''}
+        </details>` : ''}
         <div class="panel pad-in">${spec.map(([k, v]) =>
           `<div class="row"><span class="k">${h(k)}</span><span class="v tnum">${h(v)}</span></div>`).join('')}</div>
 
@@ -2064,6 +2076,17 @@ route(/^#\/p\/(\d+)$/, async (id) => {
   };
 
   wireSections(p, render, toast);
+  const weekly = document.getElementById('weekly');
+  if (weekly && estimate?.rate) {
+    weekly.value = localStorage.getItem('weekly') || '';
+    weekly.oninput = () => {
+      const end = finishDate(today(), estimate.hours, Number(weekly.value));
+      document.getElementById('scenario').textContent = end
+        ? 'Possible finish around ' + dateText(end) + ' at this pace.' : 'Enter hours per week (up to 168).';
+      if (end || !weekly.value) localStorage.setItem('weekly', weekly.value);
+    };
+    if (weekly.value) weekly.oninput();
+  }
   const pct = document.getElementById('pct');
   if (pct) {
     let t;
