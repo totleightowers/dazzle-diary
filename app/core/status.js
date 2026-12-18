@@ -165,3 +165,12 @@ export function applyDates(p) {
   const status = statusFromDates(p);
   return status === p.status ? {} : { status };
 }
+
+export const canTime = status => ['received','started','onHold'].includes(status);
+
+export function recordStart(row, today) {
+  if (row.status==='received' && Number(row.progress)>0) {
+    row.status='started';
+    if (!row.date_started) row.date_started=today;
+  }
+}

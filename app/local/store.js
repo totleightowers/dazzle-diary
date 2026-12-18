@@ -24,7 +24,7 @@ import { buildPreview } from '../core/import.js';
 import { readXlsx, looksLikeXlsx } from '../core/xlsx.js';
 import { parseDacWorkbook, isDacWorkbook } from '../core/dacworkbook.js';
 import { parseDacOrders } from '../core/dacorders.js';
-import { parseHolds, applyStatus, isTransfer, wasCompleted } from '../core/status.js';
+import { canTime, recordStart, parseHolds, applyStatus, isTransfer, wasCompleted } from '../core/status.js';
 import { estimateDrills } from '../core/estimate.js';
 import { stashForecast } from '../core/forecast.js';
 import { drillKind, byDrill, drillQuery, drillMatches } from '../core/drills.js';
@@ -587,21 +587,17 @@ async function recordProgress(projectId, before, after, drills) {
   });
 }
 
-/* Time logged against a project is the plainest possible statement that it has
-   been started, so the status follows — from the wish list, the post, or a
-   shelf. A project already on hold, finished or abandoned is left alone: those
-   are things you have said about it, and an hour's work does not unsay them. */
-async function startedByWorkingOnIt(projectId) {
-  const row = await getProject(projectId);
-  if (!row) return;
-  if (!['wishlist', 'notReceived', 'received'].includes(row.status)) return;
-  const today = nowIso().slice(0, 10);
-  row.status = 'started';
-  if (!row.date_started) row.date_started = today;
-  if (!row.date_received) row.date_received = today;
-  if (!row.date_ordered) row.date_ordered = today;
-  row.updated_at = nowIso();
-  await idb.put('projects', row);
+// Backdating work should not invent a purchase or delivery. Only a live
+// session resumes a hold. Historical corrections leave that choice alone.
+async function startedByWorkingOnIt(projectId, live=false, on=null) {
+  const row=await getProject(projectId);
+  if (!row || (row.status!=='received' && !(live && row.status==='onHold'))) return;
+  const today=nowIso().slice(0,10);
+  if (row.status==='onHold') row.holds=applyStatus(row,'started',today).holds ?? row.holds;
+  row.status='started';
+  if (!row.date_started) row.date_started=on || today;
+  row.updated_at=nowIso();
+  await idb.put('projects',row);
   await removeFromQueue(projectId);
 }
 
@@ -1145,6 +1141,7 @@ export async function localApi(path, opts = {}) {
     if (!isTransfer(row.status) && row.status !== 'wishlist' && row.sold_price != null && row.sold_price !== '')
       row.status = 'destashed';
     if (row.grid) row.progress = gridProgress(row.grid);
+    recordStart(row,ts.slice(0,10));
     /* The rule that a status implies its earlier dates ran when a status was
        CHANGED and not when a project was created, so anything added from the
        catalogue kept the default status and arrived with no dates at all. Those
@@ -1234,6 +1231,7 @@ export async function localApi(path, opts = {}) {
       }
       // a size with no count is still worth an estimate, however it got here
       estimateIfEmpty(row);
+      if ('progress' in body && row.progress!==was) recordStart(row,nowIso().slice(0,10));
       /* Finishing a canvas means the same thing wherever it is said. The slider
          on the project page enforced it and the form did not, so the form could
          leave a project at 100% and still Started with no completion date. The
@@ -1242,6 +1240,8 @@ export async function localApi(path, opts = {}) {
         row.status = 'completed';
         if (!row.date_completed) row.date_completed = nowIso().slice(0, 10);
       }
+      if (row.status!==wasStatus && row.status!=='started' && (await idb.get('meta','timer'))?.project_id===id)
+        throw new Error('Stop or discard the current session before changing this status.');
       row.updated_at = nowIso();
       await idb.put('projects', row);
       if (row.status !== wasStatus) await removeFromQueue(id);
@@ -1445,7 +1445,7 @@ export async function localApi(path, opts = {}) {
       created_at: nowIso()
     });
     await recountHours(id);
-    await startedByWorkingOnIt(id);
+    await startedByWorkingOnIt(id,false,(b.on||nowIso()).slice(0,10));
     return { id: sid, hours: (await getProject(id)).hours };
   }
 
@@ -1530,11 +1530,14 @@ export async function localApi(path, opts = {}) {
       const id = Number(b.project_id);
       const row = await getProject(id);
       if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
-      return idb.updateMeta('timer', current=>{
+      if (!canTime(row.status)) throw new Error('Only a received, started or held painting can be timed.');
+      const timer=await idb.updateMeta('timer', current=>{
         if (current) throw new Error('Stop the timer on '+current.title+' first.');
         const start=nowIso();
         return {project_id:id,title:row.title,started_at:start,state:'running',active_ms:0,active_start:start};
       });
+      await startedByWorkingOnIt(id,true);
+      return timer;
     }
     if (m === 'DELETE') { await idb.del('meta', 'timer'); return { ok: true }; }
   }

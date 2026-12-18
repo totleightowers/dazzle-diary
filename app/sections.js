@@ -1,18 +1,25 @@
 import { api } from './api.js';
 import { makeGrid, geometry, gridProgress } from './core/progress-grid.js';
 
-export function wireSections(p, render, toast) {
+export function wireSections(p, render, toast, drafts={}) {
   const box = document.getElementById('sections');
   if (!box) return;
   const get = id => document.getElementById(id);
   const button = (id, label) => `<button id="${id}" class="btn ghost">${label}</button>`;
-  let grid = p.grid, undo = [], busy = false;
+  let grid = drafts.sections?.grid ?? p.grid, undo = drafts.sections?.undo || [], busy = false;
+  const cancel=()=>{ delete drafts.sections; render(); };
   async function save(change) {
     if (busy) return;
+    const value=change.grid ? gridProgress(change.grid) : change.progress;
+    if (p.status==='completed' && value<100 && value!==p.progress) {
+      if (!confirm('Reopen this painting as Started and clear its completion date?')) return;
+      Object.assign(change,{status:'started',date_completed:null});
+    }
     busy = true;
     try {
       await api('/projects/' + p.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(change) });
+      delete drafts.sections;
       await render();
     } catch (e) { toast(e.message); busy = false; }
   }
@@ -33,11 +40,12 @@ export function wireSections(p, render, toast) {
         if (field.value) field.value = +(field.value * (get('units').value === 'in' ? 1/2.54 : 2.54)).toFixed(6);
       }
     };
-    get('cancel-grid').onclick = render;
+    get('cancel-grid').onclick = cancel;
     get('preview-grid').onclick = () => {
       try {
         grid = makeGrid(get('gw').value, get('gh').value, get('rows-only').checked ? null : get('gx').value,
           get('gy').value, get('units').value || 'cm');
+        drafts.sections={grid,undo};
         draw();
       } catch (e) { toast(e.message); }
     };
@@ -67,6 +75,10 @@ export function wireSections(p, render, toast) {
         b.dataset.fill = v === null ? 'blank' : v;
       });
       get('undo-grid').disabled = !undo.length;
+      if (grid!==p.grid) {
+        drafts.sections={grid,undo};
+        get('save-grid').textContent='Save changes';
+      }
       try { get('grid-total').textContent = gridProgress(grid) + '% estimated'; }
       catch (e) { get('grid-total').textContent = e.message; }
     }
@@ -83,7 +95,7 @@ export function wireSections(p, render, toast) {
     });
     get('undo-grid').onclick = () => { if (undo.length) { grid.cells = undo.pop(); paint(); } };
     get('reset-grid').onclick = () => { if (confirm('Clear all marks and blanks?')) change(grid.cells.map(() => 0)); };
-    get('cancel-grid').onclick = render;
+    get('cancel-grid').onclick = cancel;
     if (p.grid) get('slider').onclick = () => {
       if (confirm(`Remove the grid and keep ${Number(p.progress)}% on the slider?`)) save({ grid: null });
     };
@@ -91,7 +103,7 @@ export function wireSections(p, render, toast) {
       if (confirm(`Remove the grid and restore the original ${Number(grid.previous) || 0}% instead?`))
         save({ grid: null, progress: Number(grid.previous) || 0 });
     };
-    else get('resize-grid').onclick = () => { undo = []; setup(); };
+    else get('resize-grid').onclick = () => { delete drafts.sections; undo = []; setup(); };
     get('save-grid').onclick = () => {
       try {
         const pct = gridProgress(grid);
