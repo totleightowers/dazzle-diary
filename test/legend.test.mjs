@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readLegend,legendText} from '../app/core/legend.js';
+import {mount} from './mount.mjs';
+const text='Z3865 | Ice | ? | Shop | Square | Sparkle | 24\nAB972\nB5200\n08';
+test('reviewed manual rows keep codes, symbols and provenance',async()=>{
+  const codes=readLegend(text);
+  assert.deepEqual(readLegend(legendText(codes)),codes);
+  assert.throws(()=>readLegend(text+'\n301||?'));
+  const m=await mount({width:390});
+  const p=await m.seed({title:'Local kit',status:'received'});
+  const path='/projects/'+p.id+'/legend';
+  await assert.rejects(m.api(path,{method:'PUT',body:{text}}));
+  await m.api(path,{method:'PUT',body:{text,confirmed:true}});
+  assert.equal((await m.api(path)).source,'manual');
+  assert.equal((await m.api('/colours?q=ice')).results[0].id,p.id);
+  await m.go('#/p/'+p.id+'/colours');
+  assert.match(m.text(),/Manually entered/);
+  const copy=JSON.parse(JSON.stringify(await m.api('/projects/'+p.id)));
+  await m.api(path,{method:'DELETE'});
+  assert.equal((await m.api(path)).colours.length,0);
+  await m.api('/restore',{method:'POST',body:{projects:[copy]}});
+  assert.equal((await m.api(path)).colours.length,4);
+});

@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { readLegend } from '../core/legend.js';
 import { adjust, mergeStock } from '../core/spares.js';
 import { assigned, mergeTags, label, tagKey } from '../core/tags.js';
 import { pace, paceSamples } from '../core/pace.js';
@@ -220,17 +221,16 @@ const needsHifi = (r) => !!r && !!r.dac_handle && (Number(r.cover_hifi) || 0) < 
 async function colourFacts(rows) {
   const out = new Map();
   const legends = (await idb.get('meta', 'legends')) || {};
-  if (!Object.keys(legends).length) return out;
+  if (!Object.keys(legends).length && !rows.some(r=>r.local_legend)) return out;
   await catalogue();
   const variantBy = new Map();
   for (const c of cache.rows) if (c.shop === 'dac' && c.variant_id) variantBy.set(c.handle, c.variant_id);
   const drills = (await idb.get('meta', 'drills')) || {};
   for (const r of rows) {
-    if ((r.shop || 'dac') !== 'dac' || !r.dac_handle) continue;
-    const v = variantBy.get(r.dac_handle);
-    const list = v && legends[v] ? legends[v].codes : null;
+    const v = (r.shop || 'dac')==='dac' && variantBy.get(r.dac_handle);
+    const list = r.local_legend?.codes || (v && legends[v] ? legends[v].codes : null);
     if (!list || !list.length) continue;
-    const filled = list.map((c) => ({ ...c, hex: c.hex || (drills[c.code] || {}).hex || null }));
+    const filled = r.local_legend ? list : list.map((c) => ({ ...c, hex: c.hex || (drills[c.code] || {}).hex || null }));
     out.set(r.id, {
       n: new Set(list.map((c) => c.code + '|' + (c.finish || ''))).size,
       codes: [...new Set(list.map((c) => String(c.code).toUpperCase()))],
@@ -1201,12 +1201,23 @@ export async function localApi(path, opts = {}) {
   if (p === '/drills' && m === 'GET') return (await idb.get('meta', 'drills')) || {};
 
   const lg = p.match(/^\/projects\/(\d+)\/legend$/);
+  if (lg && ['PUT','DELETE'].includes(m)) {
+    const row = await idb.get('projects', Number(lg[1]));
+    if (!row) throw new Error('Unknown kit.');
+    if (m==='DELETE') delete row.local_legend;
+    else {
+      if (!json().confirmed) throw new Error('Review every colour first.');
+      row.local_legend = {version:1,source:'manual',confirmed:true,at:nowIso(),codes:readLegend(json().text)};
+    }
+    await idb.put('projects',row);
+    return {ok:true};
+  }
   if (lg && m === 'GET') {
     const row = await idb.get('projects', Number(lg[1]));
     if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
     const v = await variantOf(row);
     const all = (await idb.get('meta', 'legends')) || {};
-    const mine = v && all[v] ? all[v] : null;
+    const mine = row.local_legend || (v && all[v] ? all[v] : null);
     if (!mine) return { variant: v, colours: [], at: null, shape: null, named: 0 };
 
     /* Each drill filled out with what is known about it: DAC's own name and
@@ -1216,16 +1227,16 @@ export async function localApi(path, opts = {}) {
     const shared = new Map();
     for (const other of await projects()) {
       const ov = await variantOf(other);
-      if (!ov || ov === v || !all[ov]) continue;
-      for (const c of all[ov].codes) shared.set(c.code, (shared.get(c.code) || 0) + 1);
+      if (other.id===row.id) continue;
+      for (const c of other.local_legend?.codes || (ov && all[ov]?.codes) || []) shared.set(c.code, (shared.get(c.code) || 0) + 1);
     }
     const colours = mine.codes.slice().sort(byDrill).map((c) => {
-      const k = known[c.code] || {};
-      return { code: c.code, name: c.name || k.name || null, hex: c.hex || k.hex || null,
+      const k = row.local_legend ? {} : known[c.code] || {};
+      return { ...c, code: c.code, name: c.name || k.name || null, hex: c.hex || k.hex || null,
                finish: c.finish || null, kind: drillKind(c.code, c.finish), count: c.count ?? null,
                others: shared.get(c.code) || 0 };
     });
-    return { variant: v, colours, at: mine.at, shape: mine.shape || null, totalDrills: mine.totalDrills ?? null,
+    return { variant: v, colours, source:mine.source, at: mine.at, shape: mine.shape || null, totalDrills: mine.totalDrills ?? null,
              named: colours.filter((c) => c.hex).length };
   }
 
@@ -1486,6 +1497,7 @@ export async function localApi(path, opts = {}) {
             row.tags = [...new Set([...(mine.tags || []), ...row.tags])];
             if (row.tags.length === (mine.tags || []).length) delete row.tags;
           }
+          if (mine.local_legend) delete row.local_legend;
           if (mine.location) delete row.location;
           for (const [f, v] of Object.entries(row)) {
             // `cover` and `covers` name files on the machine the backup came
@@ -2103,9 +2115,10 @@ export async function localApi(path, opts = {}) {
     const known = (await idb.get('meta', 'drills')) || {};
     const query = drillQuery(q(url, 'q'));
     const seen = new Map();
-    const facts = await colourFacts(await projects());
+    const kits = await projects();
+    const facts = await colourFacts(kits);
     const byCode = new Map();
-    for (const v of Object.values(legends))
+    for (const v of [...Object.values(legends),...kits.map(r=>r.local_legend).filter(Boolean)])
       for (const c of v.codes || []) {
         const code = String(c.code).toUpperCase();
         const d = byCode.get(code) || { code: c.code, name: null, hex: null };
@@ -2127,14 +2140,15 @@ export async function localApi(path, opts = {}) {
   if (p === '/colours' && m === 'GET') {
     const want = String(q(url, 'q') || '').trim();
     const all = (await idb.get('meta', 'legends')) || {};
-    const legends = Object.keys(all).length;
+    const local = (await projects()).filter(r=>r.local_legend);
+    const legends = Object.keys(all).length + local.length;
     if (!want) {
       /* Nothing typed yet: the drills most of your kits share, to tap. Counted
          over your kits, not the colour lists, so a kit bought twice counts twice. */
       const count = new Map();
       for (const r of await projects()) {
         const v = await variantOf(r);
-        for (const c of (v && all[v] ? all[v].codes : [])) count.set(c.code, (count.get(c.code) || 0) + 1);
+        for (const c of r.local_legend?.codes || (v && all[v] ? all[v].codes : [])) count.set(c.code, (count.get(c.code) || 0) + 1);
       }
       const known = (await idb.get('meta', 'drills')) || {};
       const top = [...count].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'en', { numeric: true }))
@@ -2149,16 +2163,16 @@ export async function localApi(path, opts = {}) {
     let searched = 0;
     for (const r of await projects()) {
       const v = await variantOf(r);
-      const codes = v && all[v] ? all[v].codes : null;
+      const codes = r.local_legend?.codes || (v && all[v] ? all[v].codes : null);
       if (!codes) continue;
       searched++;
       /* A name search looks in DAC's drill list as well as the legend, because
          a legend is bare codes: "black" only finds 310 once that list is here. */
-      const named = (c) => c.name || (drills[c.code] || {}).name || '';
+      const named = (c) => c.name || (!r.local_legend && drills[c.code]?.name) || '';
       const hit = codes.find(c => c.code.toUpperCase() === query.code)
                || (query.byName && codes.find(c => drillMatches(query, null, named(c))));
       if (hit) {
-        const k = drills[hit.code] || {};
+        const k = r.local_legend ? {} : drills[hit.code] || {};
         results.push({ id: r.id, title: r.title, status: r.status, cover: r.cover || null,
                        colour: { ...hit, name: hit.name || k.name || null, hex: hit.hex || k.hex || null } });
       }
@@ -2267,7 +2281,7 @@ export async function localApi(path, opts = {}) {
     const rows = (await projects()).map(r=>({...r}));
     const tags = await getTags();
     for (const r of rows) r.tags = assigned(r,tags).map(t=>t.name).join(' | ');
-    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>k!=='grid'), 'tags','location'])];
+    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>!['grid','local_legend'].includes(k)), 'tags','location'])];
     const esc = (v) => v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
     return { __csv: [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n') };
   }

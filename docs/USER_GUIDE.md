@@ -859,3 +859,9 @@ CSV lists tag names and location. Backups include definitions and assignments. R
 Open Spare drills on a project or in Settings. Enter loose drills or bags, or choose unknown quantity. Record actual leftovers yourself after finishing. A source kit is optional for stock. A shortage belongs to one project. Use the code suggestions from its colour list or type a code.
 
 To use stock, fill in the code system, exact code, shape, finish and quantity on both entries. Choose the matching container and the amount to deduct. Both quantities drop together. Edit unknown quantities before consuming them. Resolve separately if you obtained replacements elsewhere. Other kits are possible sources only. Deleting a kit removes its shortages and retains independent stock. Restore adds missing entries by ID and keeps local quantities.
+
+## Your own drill list
+
+Choose **Add a drill list** on a project, or open its existing colours. Type one code per line. To include details, separate columns with a vertical bar, leaving empty columns in place. For example, `Z3865 | Snow | X | Kit maker | Square | Sparkle | 200`. Check every row before confirming. The list appears in Find a drill and in the shortage code suggestions. Search results are possible sources, so check systems and finishes yourself.
+
+Your confirmed list takes priority over catalogue refreshes. Delete the local list to use shop data again. JSON backups include your edits and merge keeps an existing local list. Photo recognition remains experimental.
