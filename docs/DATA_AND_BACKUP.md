@@ -285,20 +285,9 @@ This keeps backups much smaller than embedding every shop image.
 
 ## Restore is a merge
 
-Restore is not:
+A backup assigns a persistent identifier to each painting and session, including existing entries. Restore keeps the logbook and matches those identifiers first. Changing the title leaves that identity intact.
 
-```text
-delete current logbook
-replace with backup
-```
-
-It matches backed-up projects to local projects using:
-
-```text
-lowercase(title) + "::" + order_ref
-```
-
-and then merges.
+For older files, restore reserves distinct copies before merging. It compares order lines, shop, shape, artist and listing when available. It keeps ambiguous copies separate and reports them for review. Each project’s photos, queue plans, progress and sessions follow that copy.
 
 ## Sales and gifts
 
@@ -341,10 +330,7 @@ The restore then maps the old project ID to the new local ID for sessions, progr
 
 Sessions are remapped to local project IDs.
 
-To make repeated restore safe, Dazzle avoids inserting a session when the same local project already has one with the same:
-
-- date
-- duration
+Sessions keep their portable IDs. For earlier files, restore matches each occurrence of the same date, duration and note once. Two identical sessions remain two when the same backup is restored again.
 
 After session restore, project hours are recalculated.
 

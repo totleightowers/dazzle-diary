@@ -1,3 +1,4 @@
+import { planRestore, missingSessions } from '../core/restore.js';
 /**
  * The whole server, reimplemented in the browser.
  *
@@ -475,7 +476,7 @@ async function withPhotos(p) {
     .map(({ id, on, at, from, to, drills }) => ({ id, on, at, from, to, drills }))
     .sort((a, b) => String(a.at).localeCompare(String(b.at)));
   p.sessions = (await idb.byIndex('sessions', 'project_id', p.id))
-    .map(({ id, on, minutes, note }) => ({ id, on, minutes, note }))
+    .map(({ id, on, minutes, note, backup_id }) => ({ id, on, minutes, note, backup_id }))
     .sort((a, b) => String(b.on).localeCompare(String(a.on)) || b.id - a.id);
   return p;
 }
@@ -1558,17 +1559,17 @@ export async function localApi(path, opts = {}) {
     return { ok: true };
   }
 
+  if (p === '/backup/ids' && m==='POST') return idb.ensureBackupIds();
+
   if (p === '/restore' && m === 'POST') {
     const data = json();
     if (!data || !Array.isArray(data.projects))
       throw Object.assign(new Error('That is not a logbook backup.'), { status: 400 });
 
+    const plan=planRestore(await projects(),data.projects);
+    const ambiguous=[...plan.values()].filter(x=>x.ambiguous).map(x=>x.source.title);
     const {tags,ids:tagMap} = mergeTags(await getTags(),Array.isArray(data.tags) ? data.tags : []);
     await idb.put('meta',tags,'tags-v1');
-    const existing = await projects();
-    const keyOf = (r) => (r.title || '').toLowerCase() + '::' + (r.order_ref || '');
-    const here = new Map(existing.map(r => [keyOf(r), r.id]));
-
     // Map EVERY backed-up project to a local id — including ones already here.
     // Only mapping the newly added ones silently dropped their photos.
     const idMap = new Map();
@@ -1583,13 +1584,17 @@ export async function localApi(path, opts = {}) {
     for (const source of data.projects) {
       const row = { ...currentProject(source) };
       if ('tags' in row) row.tags = (Array.isArray(row.tags) ? row.tags : []).map(x=>tagMap.get(x)).filter(Boolean);
-      const key = keyOf(row);
-      if (here.has(key)) {
-        const id = here.get(key);
+      const {id,legacyKey}=plan.get(row.id);
+      if (legacyKey) row.legacy_key=legacyKey;
+      if (id!=null) {
         idMap.set(row.id, id);
         const mine = await getProject(id);
         if (mine) {
           let touched = false;
+          if (mine.backup_id) delete row.backup_id;
+          if (mine.import_key) delete row.import_key;
+          if (mine.legacy_key) delete row.legacy_key;
+          if (mine.title && ((source.backup_id && mine.backup_id===source.backup_id) || (legacyKey && mine.legacy_key===legacyKey))) delete row.title;
           if (row.tags) {
             row.tags = [...new Set([...(mine.tags || []), ...row.tags])];
             if (row.tags.length === (mine.tags || []).length) delete row.tags;
@@ -1631,7 +1636,6 @@ export async function localApi(path, opts = {}) {
       delete copy.cover;
       delete copy.covers;
       const newId = await idb.put('projects', copy);
-      here.set(key, newId);
       idMap.set(row.id, newId);
       added++;
     }
@@ -1649,21 +1653,23 @@ export async function localApi(path, opts = {}) {
     if (Array.isArray(data.spares?.rows))
       await idb.updateMeta('spares',(s=emptyStock)=>mergeStock(s,data.spares.rows,idMap));
 
-    /* Sessions: like photos, nothing else can reproduce them. Matched on the
-       day and the length, so restoring the same backup twice does not double
-       the hours. */
     let sessionsAdded = 0;
-    for (const se of (data.sessions || [])) {
-      const pid = idMap.get(se.project_id);
+    const byProject=new Map();
+    for (const se of data.sessions || []) {
+      const pid=idMap.get(se.project_id);
       if (!pid || !se.minutes) continue;
-      const here = await idb.byIndex('sessions', 'project_id', pid);
-      if (here.some(x => x.on === se.on && x.minutes === se.minutes)) continue;
-      await idb.put('sessions', { project_id: pid, minutes: Number(se.minutes) || 0,
-                                  on: se.on || null, note: se.note ?? null,
-                                  created_at: se.created_at || nowIso() });
-      sessionsAdded++;
+      if (!byProject.has(pid)) byProject.set(pid,[]);
+      byProject.get(pid).push(se);
     }
-    for (const [, pid] of idMap) await recountHours(pid);
+    for (const pid of idMap.values()) {
+      const local=await idb.byIndex('sessions','project_id',pid);
+      for (const se of missingSessions(local,byProject.get(pid)||[])) {
+        await idb.put('sessions',{project_id:pid,minutes:Number(se.minutes),on:se.on||null,
+          backup_id:se.backup_id || crypto.randomUUID(),note:se.note??null,created_at:se.created_at||nowIso()});
+        sessionsAdded++;
+      }
+      await recountHours(pid);
+    }
 
     /* Progress history: like sessions and photos, nothing can reproduce it —
        the current percentage says where a canvas is, never when the work
@@ -1791,7 +1797,7 @@ export async function localApi(path, opts = {}) {
     }
 
     return {
-      added, updated, fieldsChanged, sessions: sessionsAdded, progress: progressAdded,
+      added, updated, fieldsChanged, ambiguous, sessions: sessionsAdded, progress: progressAdded,
       ownCovers, legends, challenges: challengesAdded,
       skipped: data.projects.length - added - updated,
       photos, photosFailed,

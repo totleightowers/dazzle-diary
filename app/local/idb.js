@@ -155,3 +155,22 @@ export async function updateQueue(candidates, transform) {
     tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
+
+// Assign portable IDs once, including to logbooks created before this field.
+// One transaction avoids overwriting a pending edit with a stale snapshot.
+export async function ensureBackupIds() {
+  const db=await open();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(['projects','sessions'],'readwrite');
+    for (const table of ['projects','sessions']) {
+      const store=tx.objectStore(table);
+      const request=store.getAll();
+      request.onsuccess=()=>{
+        for (const row of request.result) if (!row.backup_id)
+          store.put({...row,backup_id:crypto.randomUUID()});
+      };
+    }
+    tx.oncomplete=()=>resolve(true);
+    tx.onerror=tx.onabort=()=>reject(tx.error);
+  });
+}
