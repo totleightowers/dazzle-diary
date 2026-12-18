@@ -3,6 +3,7 @@
  * Old completions count even when imported after they were finished. Partial
  * work needs a dated snapshot; it must not be silently assigned to last month.
  */
+import { activeStash } from './ownership.js';
 const dateOnly = (value) => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(value + 'T00:00:00Z');
@@ -19,7 +20,7 @@ const localToday = () => {
 export function stashForecast(rows, history = [], today = localToday()) {
   const currentMonth = dateOnly(today)?.slice(0, 7);
   const owned = rows.filter(r => !['wishlist', 'abandoned'].includes(r.status));
-  const unfinished = owned.filter(r => r.status !== 'completed');
+  const unfinished = owned.filter(activeStash);
   const remaining = Math.max(0, Math.round(unfinished.reduce((n, r) =>
     n + count(r.drills) * (1 - percent(r.progress) / 100), 0)));
   const starts = owned.map(r => dateOnly(r.date_started)).filter(d => d && currentMonth && d <= today).sort();

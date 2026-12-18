@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mount} from './mount.mjs';
+import {isOwned,sales} from '../app/core/ownership.js';
+import {available} from '../app/core/queue.js';
+import {evaluate} from '../app/core/challenges.js';
+test('price alone has no lifecycle meaning and currencies stay separate',()=>{
+  assert.equal(isOwned({sold_price:42}),true);
+  assert.equal(isOwned({status:'wishlist'}),false);
+  assert.equal(available({disposition:'gifted'}),false);
+  const sold=['GBP','USD'].map(sale_currency=>({sale_currency,sold_price:10,disposition:'sold'}));
+  assert.equal(sales(sold).length,2);
+  assert.equal(evaluate({},[{id:1,status:'received',sold_price:10}]).eligible.length,1);
+});
+test('disposition preserves activity, cost and dates but removes current work',async()=>{
+  const m=await mount({width:360});
+  const p=await m.seed({status:'started',title:'Gift',drills:1000,progress:40,price:50});
+  const patch=body=>m.api('/projects/'+p.id,{method:'PATCH',body});
+  const gift=await patch({disposition:'gifted'});
+  assert.equal(gift.status,'started');
+  const s=await m.api('/summary');
+  assert.equal(s.totals.remaining,0);
+  assert.equal(s.forecast.remaining,0);
+  assert.equal(s.totals.placed,400);
+  assert.equal(s.totals.spendBy[0].total,50);
+  await patch({disposition:'owned',progress:100});
+  const sold=await patch({disposition:'sold',sold_price:9,sale_currency:'USD'});
+  assert.equal(sold.status,'completed');
+  assert.ok(sold.date_completed);
+  await m.api('/restore',{method:'POST',body:{projects:[{...sold,id:99,title:'Another'}]}});
+  assert.equal((await m.api('/summary')).totals.sales[0].total,18);
+  await m.go('#/p/'+p.id);
+  assert.match(m.text(),/Ownership · sold/);
+});

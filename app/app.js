@@ -1,3 +1,4 @@
+import { isOwned, dispositions, disposition } from './core/ownership.js';
 import { showQueue } from './queue.js';
 import { elapsed } from './core/timer.js';
 import { showRecap } from './recap.js';
@@ -880,7 +881,7 @@ const lbNeedsList = () => {
 /** How many of the extra filters are on — for the badge, and for "Clear all". */
 const lbActive = () => {
   const f = S.lb;
-  return (f.tags ? 1 : 0) + (f.location ? 1 : 0) + (f.artist ? 1 : 0) + (f.shop ? 1 : 0) + (f.shape ? 1 : 0) + (f.size ? 1 : 0)
+  return (f.ownership ? 1 : 0) + (f.tags ? 1 : 0) + (f.location ? 1 : 0) + (f.artist ? 1 : 0) + (f.shop ? 1 : 0) + (f.shape ? 1 : 0) + (f.size ? 1 : 0)
        + (f.rating ? 1 : 0) + (f.gaps ? 1 : 0) + (f.sort !== 'recent' ? 1 : 0)
        + (f.drills.length ? 1 : 0) + (f.family ? 1 : 0) + (f.finish ? 1 : 0) + (f.ncol ? 1 : 0);
 };
@@ -935,6 +936,7 @@ function logbookGroups() {
   };
   const match = (p) =>
     colourOk(p) &&
+    (!f.ownership || (p.status!=='wishlist' && (f.ownership==='owned')===isOwned(p))) &&
     (!f.tags || p.tags?.includes(f.tags)) && (!f.location || p.location === f.location) &&
     (S.filter === 'all' || p.status === S.filter) &&
     (!q || p.title.toLowerCase().includes(q) || (p.artist || '').toLowerCase().includes(q)
@@ -990,6 +992,7 @@ function logbookFilters() {
     </div>
     ${row('Shop', shops.length > 1
       ? shops.map((sh) => chip('lbshop', sh.id, sh.name, f.shop === sh.id, sh.id)).join('') : '')}
+    ${row('Ownership', ['owned','disposed'].map(k=>chip('lbownership',k,k==='owned'?'Retained':'Disposed',f.ownership===k)).join(''))}
     ${row('Tag', S.tags.map(t=>chip('lbtags',h(t.id),t.name,f.tags===t.id)).join(''))}
     ${row('Location', [...new Set(S.projects.map(p=>p.location).filter(Boolean))].map(x=>chip('lblocation',h(x),x,f.location===x)).join(''))}
     <button class="chip" data-go="#/queue">Painting queue</button>
@@ -1364,7 +1367,7 @@ async function chRefresh() {
 }
 
 const chValName = (f, v) => f === 'tags' ? S.tags.find(t=>t.id===v)?.name || 'Removed tag' : (f === 'shop' ? (shopById(v) || {}).name || v : v);
-const ownedKits = () => S.projects.filter((p) => p.status !== 'wishlist');
+const ownedKits = () => S.projects.filter(p=>isOwned(p) || p.status==='completed');
 
 /** What can be tapped for a field: [stored value, what it is called]. */
 function chOptions(f) {
@@ -1925,6 +1928,16 @@ route(/^#\/p\/(\d+)$/, async (id) => {
         </div>` : ''}
         ${p.status !== 'wishlist' || p.grid ? '<div id="sections" class="panel pad-in"></div>' : ''}
 
+        ${p.status!=='wishlist'?`<details class="panel pad-in"><summary>Ownership · ${disposition(p)}</summary>
+          <div class="tool-fields"><label>Disposition<select id="disposition">${dispositions.map(k=>
+            `<option ${disposition(p)===k?'selected':''}>${k}</option>`).join('')}</select></label>
+          <label>Date<input id="disposition_on" type="date" value="${h(p.disposition_on)}"></label>
+          <label>Note<input id="disposition_note" value="${h(p.disposition_note)}"></label>
+          <label>Sale amount<input type="number" step="0.01" min="0" id="sale" value="${h(p.sold_price)}"></label>
+          <label>Sale currency<select id="sale_currency"><option value="">Unknown</option>${[...new Set([...CURRENCIES,p.sale_currency].filter(Boolean))].map(c=>
+            `<option ${c===p.sale_currency?'selected':''}>${h(c)}</option>`).join('')}</select></label></div>
+          <p>Only sold kits count towards sales. Choose owned to mark a kit as back in your collection.</p>
+          <button class="btn primary" id="ownership-save">Save ownership</button></details>`:''}
         <details class="panel pad-in">
           <summary>Tags and storage · ${h([...assigned(p,tags).map(t=>t.name),p.location].filter(Boolean).join(' · ') || 'Edit')}</summary>
           <div class="tool-actions">${tags.map(t=>`<label><input type="checkbox" data-tag="${h(t.id)}"
@@ -2139,6 +2152,19 @@ route(/^#\/p\/(\d+)$/, async (id) => {
   };
 
   wireSections(p, render, toast);
+  const ownership=document.getElementById('ownership-save');
+  if (ownership) ownership.onclick=async()=>{
+    const val=k=>document.getElementById(k).value;
+    const change={disposition:val('disposition'),disposition_on:val('disposition_on')||null,
+      disposition_note:val('disposition_note').trim()||null};
+    if (change.disposition==='sold') {
+      if (Number(val('sale'))<0) return toast('Check the sale amount.');
+      change.sold_price=val('sale')===''?null:Number(val('sale'));
+      change.sale_currency=val('sale_currency')||null;
+    }
+    await api('/projects/'+id,{method:'PATCH',body:JSON.stringify(change)});
+    render();
+  };
   document.getElementById('save-tags').onclick = async () => {
     const tags = [...document.querySelectorAll('[data-tag]')].filter(x=>x.checked).map(x=>x.dataset.tag);
     await api('/projects/'+id,{method:'PATCH',body:JSON.stringify({tags,location:document.getElementById('storage').value.trim()})});
@@ -3624,6 +3650,8 @@ route(/^#\/summary$/, async () => {
       ${tiles(
         tile(!SUMMARY.year && stats.projects, num(stats.projects), 'projects in your logbook'),
         tile(!SUMMARY.year && stats.wishlist, num(stats.wishlist), 'on your wishlist'),
+        tile(!SUMMARY.year && t.disposed, num(t.disposed), 'gifted, sold or destashed'),
+        ...t.sales.map(x=>tile(1,h(x.currency)+' '+num(x.total),'sales')),
         tile(t.done, num(t.done), 'paintings finished', 'var(--st-completed)'),
         tile(t.bought, num(t.bought), SUMMARY.year ? 'paintings bought' : 'paintings owned'),
         tile(t.placed, bigNum(t.placed), t.partial
@@ -4409,7 +4437,7 @@ async function handleClick(e) {
     forgetScroll('#/');
     go('#/');
   }
-  else if (act === 'lbtags' || act === 'lblocation') {
+  else if (act === 'lbownership' || act === 'lbtags' || act === 'lblocation') {
     const key = act.slice(2);
     S.lb[key] = S.lb[key] === el.dataset.k ? null : el.dataset.k;
     repaintLogbook();

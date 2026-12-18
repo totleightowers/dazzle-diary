@@ -877,3 +877,9 @@ Pause and resume the timer from the project. Breaks stay excluded when you leave
 ## Painting queue
 
 Open Painting queue on a project or under Logbook filters. Add kits, move them with the buttons or drag them, then set optional start and finish constraints. A weekly budget is shared with Work left on this device. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown. Finished and unavailable kits stay visible but take no time. Removing a plan doesn’t change the project. Only **Start now** changes its status. Challenge dates and results still follow actual activity. Backups append missing plans in order.
+
+## Ownership and sales
+
+Use **Ownership** to record a gift, sale or destash without changing progress, completion dates or sessions. Choose owned again to correct it or record reacquisition. A pre-existing sale amount alone never decides ownership. Wishlist projects are excluded. Filter the logbook by retained or disposed kits.
+
+Completed paintings remain part of your history. Disposed kits leave remaining work, the active queue and unfinished challenge cohorts. Summary separates current ownership from historical activity and spending, and reports sold amounts by currency using the disposition date for period views. The current disposition is reversible. This is not a transaction ledger.
