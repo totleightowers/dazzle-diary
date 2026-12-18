@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        ShareProvider.cleanup(this);
         store = new File(getFilesDir(), "media");
         //noinspection ResultOfMethodCallIgnored
         store.mkdirs();
@@ -270,6 +271,35 @@ public class MainActivity extends Activity {
     public class Bridge {
         private void mustBeOurPage() {
             if (!pageTrusted) throw new SecurityException("not available to this page");
+        }
+
+        @JavascriptInterface
+        public boolean shareRecap(String kind, String data) {
+            mustBeOurPage();
+            if (data == null || data.length() > 12 * 1024 * 1024) return false;
+            final Intent send = new Intent(Intent.ACTION_SEND);
+            if ("text".equals(kind) && data.length() < 16000) {
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, data);
+            } else if ("png".equals(kind) && data.startsWith("iVBORw0KGgo")) {
+                ShareProvider.cleanup(MainActivity.this);
+                String name = java.util.UUID.randomUUID().toString() + ".png";
+                File file = new File(ShareProvider.folder(MainActivity.this), name);
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(Base64.decode(data, Base64.DEFAULT));
+                } catch (Exception e) { file.delete(); return false; }
+                Uri uri = new Uri.Builder().scheme("content").authority(ShareProvider.AUTHORITY)
+                    .appendPath(name).build();
+                send.setType("image/png");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(android.content.ClipData.newRawUri("Dazzle Diary", uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else return false;
+            runOnUiThread(new Runnable() { public void run() {
+                try { startActivity(Intent.createChooser(send, "Share from Dazzle Diary")); }
+                catch (ActivityNotFoundException ignored) { }
+            }});
+            return true;
         }
 
         /** Open the Diamond Art Club screen: sign in, then — from that one page —

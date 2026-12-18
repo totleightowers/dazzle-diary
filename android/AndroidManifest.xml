@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.logbook.solo"
-    android:versionCode="118"
-    android:versionName="3.59.0">
+    android:versionCode="119"
+    android:versionName="3.60.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -19,6 +19,8 @@
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true">
 
+        <provider android:name=".ShareProvider" android:authorities="org.logbook.solo.shares"
+            android:exported="false" android:grantUriPermissions="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
