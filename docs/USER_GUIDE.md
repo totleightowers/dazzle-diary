@@ -296,7 +296,7 @@ Each painting has one current status. Choose **Destashed** for a sale or **Gifte
 
 A painting completed in March and gifted in April appears under Gifted. Its March completion still counts in Summary and challenges. Transferring unfinished work keeps its progress and logged time without inventing a completion. Both statuses exclude kits from the active queue and remaining work.
 
-Enter a sale price once in Details. Older sold prices still count as sales, including zero. Previous Sold and Destashed entries both appear as Destashed. Existing dates and notes stay with the project. An unknown price can stay blank.
+On a Destashed painting, enter the sale price and confirm its currency in Timeline. The purchase price and currency stay separate. Older sold prices still count as sales, including zero. Previous Sold and Destashed entries both appear as Destashed. Existing dates and notes stay with the project. An unknown price can stay blank.
 
 Status and dates describe the same lifecycle.
 
@@ -881,7 +881,7 @@ To use stock, fill in the code system, exact code, shape, finish and quantity on
 
 Choose **Add a drill list** on a project, or open its existing colours. Type one code per line. To include details, separate columns with a vertical bar, leaving empty columns in place. For example, `Z3865 | Snow | X | Kit maker | Square | Sparkle | 200`. Check every row before confirming. The list appears in Find a drill and in the shortage code suggestions. Search results are possible sources, so check systems and finishes yourself.
 
-Your confirmed list takes priority over catalogue refreshes. Delete the local list to use shop data again. JSON backups include your edits and merge keeps an existing local list. Photo recognition remains experimental.
+Your confirmed list takes priority over catalogue refreshes. Delete the local list to use shop data again. JSON backups include your edits and merge keeps an existing local list. Choose **Stock ±** on a row to record spares or a shortage. Check the code, system, shape and finish, then enter your own quantity. Find a drill starts with kits on hand. You can include transfers, wish lists and pending deliveries. Recorded leftovers stay in stock independently.
 
 ## Painting recap
 

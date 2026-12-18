@@ -21,7 +21,7 @@ export function exportPage(root,bar,projects,filtered,toast) {
     <div class="scroll pad stack" style="padding-block:16px 32px">
     <div class="panel pad-in" id="export-options">
       <div class="tool-fields">
-        <label>Selection<select id="export-set"><option value="wishlist">Wishlist</option>
+        <label>Selection<select id="export-set"><option value="">Choose paintings…</option><option value="wishlist">Wishlist</option>
         <option value="owned">Owned</option><option value="completed">Completed</option>
         <option value="filtered">Current logbook filters</option></select></label>
         <label>Format<select id="export-format"><option value="list">List</option><option value="gallery">Gallery with covers</option></select></label>
@@ -52,7 +52,7 @@ export function exportPage(root,bar,projects,filtered,toast) {
         `<option value="${i}">${i*40+1}–${Math.min(rows.length,(i+1)*40)} of ${rows.length}</option>`).join('');
     }
     make.disabled=!rows.length;
-    get('progress').textContent=rows.length?'':'No paintings in this selection.';
+    get('progress').textContent=!get('set').value?'Choose a selection to preview.':rows.length?'':'No paintings in this selection.';
   }
   get('options').onchange=e=>reset(e.target===get('set'));
   cancel.onclick=()=>reset();
@@ -72,7 +72,7 @@ export function exportPage(root,bar,projects,filtered,toast) {
       const blob=new Blob([html],{type:'text/html'});
       if (blob.size>8*1024*1024) throw new Error('File too large. Try list format or fewer fields.');
       file=blob;frame.srcdoc=html;frame.hidden=false;
-      share.disabled=false;get('progress').textContent='Check this file before sharing.';
+      share.disabled=false;get('progress').textContent='Check the preview before sharing. Included fields: '+['title',...fields,...(get('format').value==='gallery'?['cover photos']:[])].join(', ')+'.';
     } catch (e) { if (!run.signal.aborted) toast(e.message); }
     finally { if (task===run) {cancel.hidden=true;make.disabled=false;} }
   };
@@ -89,5 +89,6 @@ export function exportPage(root,bar,projects,filtered,toast) {
     };
     reader.readAsDataURL(ready);
   };
+  if (filtered.size<projects.length) get("set").value="filtered";
   reset(true);
 }

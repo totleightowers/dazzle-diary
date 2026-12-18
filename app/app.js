@@ -15,7 +15,7 @@ import { wireSections } from './sections.js';
 import { api, isStandalone } from './api.js';
 import { FAMILY_SWATCH, FAMILIES } from './core/colourstats.js';
 import { statusFromDates, applyStatus, parseHolds, openHold, heldDays,
-         ALL_STATUSES, isTransfer, wasCompleted, canTime } from './core/status.js';
+         STATUS, ALL_STATUSES, isTransfer, wasCompleted, canTime } from './core/status.js';
 import { productUrl, shopById, displayCurrency, SHOPS, CURRENCIES } from './core/shops.js';
 import { buildTickScript, buildLegendScript } from './core/dacsync.js';
 import { buildOrdersScript } from './core/dacorders.js';
@@ -115,19 +115,17 @@ const PRICE_SOURCE = {
   you:       ['your figure',          null]
 };
 
-const STATUS = {
-  wishlist:    { label: 'Wish list', short: 'Wish list' },
-  notReceived: { label: 'Not received', short: 'Not received' },
-  received:    { label: 'Received, not started', short: 'Received' },
-  started:     { label: 'Started', short: 'Started' },
-  onHold:      { label: 'On hold', short: 'On hold' },
-  completed:   { label: 'Completed', short: 'Completed' },
-  destashed:   { label: 'Destashed', short: 'Destashed' },
-  gifted:      { label: 'Gifted', short: 'Gifted' },
-  abandoned:   { label: 'Abandoned', short: 'Abandoned' }
-};
 // what you are working on first, what you are not going to finish last
 const ORDER = ['started', 'onHold', 'received', 'notReceived', 'wishlist', 'completed', 'destashed', 'gifted', 'abandoned'];
+function saleFields(p) {
+  const currency=p.sale_currency || (p.sold_price!=null ? '' : p.currency || S.prefs.currency || 'GBP');
+  return `<div class="tool-fields">
+    <label>Sale price<input id="sold_price" type="number" min="0" step="0.01" inputmode="decimal" value="${h(p.sold_price??'')}"></label>
+    <label>Sale currency<select id="sale_currency">
+      ${[...new Set([currency,...CURRENCIES])].map(c=>`<option value="${h(c)}" ${c===currency?'selected':''}>${h(c||'Unknown')}</option>`).join('')}
+    </select></label></div>`;
+}
+
 const MILESTONES = [['date_ordered', 'Ordered'], ['date_received', 'Received'],
   ['date_started', 'Started'], ['date_completed', 'Completed'],
   ['date_destashed', 'Destashed'], ['date_gifted', 'Gifted']];
@@ -717,7 +715,7 @@ function daysText(from, to, precomputed) {
    Every value the save would send is included, or a change to one of them
    would slip past unnoticed. */
 const FORM_FIELDS = ['title', 'artist', 'special', 'brand', 'source', 'width_in', 'height_in',
-  'colors', 'drills', 'price', 'shipping', 'tax', 'sold_price', 'progress', 'notes', 'shop',
+  'colors', 'drills', 'price', 'shipping', 'tax', 'sold_price', 'sale_currency', 'progress', 'notes', 'shop',
   'date_ordered', 'date_received', 'date_started', 'date_completed', 'date_destashed', 'date_gifted', 'disposition_note'];
 const FORM_SEGS = ['status', 'shape', 'coverage', 'currency'];
 
@@ -2025,7 +2023,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           <!-- Each row IS the control. Correcting a date used to mean opening a
                disclosure, finding one of four fields, and pressing Save; the
                date was always a real picker, it was just three taps away. -->
-          <div class="panel pad-in">${MILESTONES.map(([k, l]) => `
+          <div class="panel pad-in">${MILESTONES.filter(([k])=>!isTransfer(k.slice(5)) || k===`date_${p.status}`).map(([k, l]) => `
             <!-- a div, not a label. A label forwards a second, synthetic click to
                  the control it names, and the input already covers the whole row —
                  so the tap opened the picker and the forwarded click shut it again. -->
@@ -2035,7 +2033,10 @@ route(/^#\/p\/(\d+)$/, async (id) => {
                 h(dateText(p[k]) || 'Tap to set')}</span>
               <input type="date" value="${h(p[k] || '')}" aria-label="${l} date"
                      data-act="setdate" data-k="${k}" data-id="${p.id}">
-            </div>`).join('')}</div>
+            </div>`).join('')}
+            ${p.status==='destashed'?`<form id="sale-form">${saleFields(p)}
+              <button class="btn ghost" type="submit">Save sale</button></form>`:''}
+          </div>
           <p style="margin:6px 2px 0;font-size:12px;color:var(--ink-mute)">Tap a date to change it.
             The status follows the dates, the same as it does everywhere else.</p>
         </div>
@@ -2194,6 +2195,23 @@ route(/^#\/p\/(\d+)$/, async (id) => {
   };
 
   wireSections(p, render, toast, drafts);
+  const sale=document.getElementById('sale-form');
+  if (sale) {
+    const price=document.getElementById('sold_price'), currency=document.getElementById('sale_currency');
+    if (drafts.sale) [price.value,currency.value]=drafts.sale;
+    sale.oninput=()=>{ drafts.sale=[price.value,currency.value]; };
+    sale.onsubmit=async e=>{
+      e.preventDefault();
+      const body={sold_price:price.value===''?null:Number(price.value), sale_currency:currency.value||null};
+      if (body.sold_price!=null && !body.sale_currency) return toast('Choose a sale currency');
+      try {
+        await api('/projects/'+id,{method:'PATCH',body:JSON.stringify(body)});
+        delete drafts.sale;
+        toast('Sale saved');
+        render();
+      } catch (error) { toast(error.message); }
+    };
+  }
   const storage=document.getElementById('storage');
   const checks=[...document.querySelectorAll('[data-tag]')];
   const selection=()=>checks.filter(x=>x.checked).map(x=>x.dataset.tag);
@@ -2505,7 +2523,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
              not one we normally list, so saving can never silently drop it */
           [...new Set([...CURRENCIES, ...(p.currency ? [p.currency] : [])])].map((k) =>
             `<button type="button" class="opt" data-k="${k}" aria-pressed="${(p.currency || 'GBP') === k}" style="padding:0 6px">${k}</button>`).join('')}</div></div>
-        ${f('sold_price', 'Sale price if destashed' + (p.sale_currency ? ' (' + h(p.sale_currency) + ')' : ''), p.sold_price, 'inputmode="decimal"', 'span2')}
+        <div class="span2" id="sale-fields" ${p.status==='destashed'?'':'hidden'}>${saleFields(p)}</div>
       </div>
 
       <div><span class="label">Rating</span>
@@ -2601,6 +2619,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
     statusChanged('destashed');
   };
   function noteDates() {
+    document.getElementById('sale-fields').hidden=seg('status')!=='destashed';
     const n = document.getElementById('datenote');
     if (n) n.textContent = 'Current status · ' + statusOf(seg('status')).label;
   }
@@ -2850,7 +2869,7 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
       ${groups.map(([label, list]) => `
         <h3 class="label" style="margin:22px 2px 10px">${h(label)} · ${num(list.length)}</h3>
         <div class="stack">${list.map((c) => `
-          <button class="drillrow" data-act="findcolour" data-k="${h(c.code)}">
+          <div style="display:flex;align-items:center;gap:6px"><button class="drillrow" style="min-width:0" data-act="findcolour" data-k="${h(c.code)}">
             ${c.hex ? `<i class="swatch-dot" style="background:${h(c.hex)}"></i>`
                     : `<span class="gem plain"><i></i></span>`}
             <span style="flex:1 1 auto;min-width:0;text-align:left">
@@ -2859,7 +2878,8 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
               ${c.count != null ? `<span class="drillsub tnum">${p.local_legend?'':'≈'}${num(c.count)} drills</span>` : ''}
             </span>
             ${c.others ? `<span class="drillshared tnum">in ${num(c.others)} more</span>` : ''}
-          </button>`).join('')}</div>`).join('')}
+          </button><button class="chip" aria-label="Record stock or shortage for ${h(c.code)}"
+            data-go="#/spares/${p.id}/${legend.colours.indexOf(c)}">Stock ±</button></div>`).join('')}</div>`).join('')}
       <p style="margin:18px 2px 0;font-size:11px;line-height:1.5;color:var(--ink-mute)">
         Tap a colour to look up its code.${p.local_legend ? ' Manually entered and confirmed on '+h(dateText(p.local_legend.at.slice(0,10))) : `${legend.at ? ` From Diamond Art Club, ${
           dateText(legend.at.slice(0, 10))}.` : ''}
@@ -2888,19 +2908,21 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
   if (p.local_legend) document.getElementById('legend-delete').onclick=()=>update(true);
 });
 
-route(/^#\/spares(?:\/(\d+))?$/, async id => inventory($out,Number(id),topbar,h,toast,render));
+route(/^#\/spares(?:\/(\d+)(?:\/(\d+))?)?$/, async (id,index) => inventory($out,Number(id),topbar,h,toast,render,index));
 
 /* ========================================================== #/colours
    Which of your kits holds this drill? Works offline, from colour lists
    borrowed from a DAC account. By code (310, B5200) or by name (black). */
 route(/^#\/colours$/, async () => {
   const q0 = S.colourQ || '';
-  const first = await api('/colours?q=' + encodeURIComponent(q0));
+  const lookup = text=>api('/colours?history='+(S.colourHistory?'1':'0')+'&q='+encodeURIComponent(text));
+  const first = await lookup(q0);
   $out.innerHTML = `
   <div class="screen reading">
     <div class="topbar">
       ${topbar('Find a drill', { back: '#/settings', sub: true })}
       <button class="chip" data-go="#/spares">Spare stock and shortages</button>
+      <label><input type="checkbox" id="colour-history" ${S.colourHistory?'checked':''}> Include gifted, destashed, wish list and undelivered kits</label>
       <div class="search">
         ${svg('search', 18)}
         <input id="cq" value="${h(q0)}" placeholder="A code like 310, or a colour like black"
@@ -2923,7 +2945,7 @@ route(/^#\/colours$/, async () => {
     if (!body) return;
     if (!r.legends) {
       body.innerHTML = `<div class="empty">${svg('search', 36, 1.4)}<h2>No colour lists yet</h2>
-        <p>Get them from Diamond Art Club in Settings, under Drill colours.</p></div>`;
+        <p>Add a legend on a painting or fetch drill colours from Diamond Art Club in Settings.</p></div>`;
       return;
     }
     if (!q) {
@@ -2980,13 +3002,18 @@ route(/^#\/colours$/, async () => {
       b.onclick = () => { S.colourSt = b.dataset.st || null; paint(r, q); };
     });
   };
+  document.getElementById('colour-history').onchange=e=>{
+    S.colourHistory=e.target.checked;
+    S.colourSt=null;
+    input.oninput();
+  };
   paint(first, q0);
   let t;
   input.oninput = () => {
     clearTimeout(t);
     t = setTimeout(async () => {
       S.colourQ = input.value.trim();
-      paint(await api('/colours?q=' + encodeURIComponent(S.colourQ)), S.colourQ);
+      paint(await lookup(S.colourQ), S.colourQ);
     }, 200);
   };
 });
@@ -3749,7 +3776,7 @@ route(/^#\/summary$/, async () => {
         tile(t.done, num(t.done), 'paintings finished', 'var(--st-completed)'),
         tile(t.bought, num(t.bought), SUMMARY.year ? 'paintings bought' : 'paintings owned'),
         tile(t.placed, bigNum(t.placed), t.partial
-          ? 'diamonds placed — finished canvases plus how far you are through the rest'
+          ? 'diamonds placed across your logbook, including gifted and destashed kits'
           : 'diamonds placed', 'var(--st-started)'),
         tile(t.days, num(t.days), `day${t.days === 1 ? '' : 's'} at the board`),
         tile(t.hours, hoursText(t.hours), 'hours logged'),
@@ -3765,13 +3792,13 @@ route(/^#\/summary$/, async () => {
         tile(!SUMMARY.year && t.remaining, bigNum(t.remaining), 'still to place across the rest of the stash'),
         forecastTile
       )}
-      ${!SUMMARY.year && stats.drills ? `<div>
-        <h3 class="label">Diamond progress</h3>
+      ${!SUMMARY.year && stats.currentDrills ? `<div>
+        <h3 class="label">Diamond progress · current stash excluding abandoned projects</h3>
         <div class="progressline" style="margin-top:10px"><i style="width:${
-          stats.drills ? Math.round(stats.placed / stats.drills * 100) : 0}%"></i></div>
+          stats.currentDrills ? Math.round(stats.currentPlaced / stats.currentDrills * 100) : 0}%"></i></div>
         <p style="margin:8px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)" class="tnum">
-          ${stats.drills ? Math.round(stats.placed / stats.drills * 100) : 0}% of ${bigNum(stats.drills)} diamonds${
-            stats.estimatedCounts ? ` · ${stats.estimatedCounts} project${stats.estimatedCounts === 1 ? '' : 's'} use a count estimated from canvas size` : ''}</p>
+          ${stats.currentDrills ? Math.round(stats.currentPlaced / stats.currentDrills * 100) : 0}% of ${bigNum(stats.currentDrills)} diamonds${
+            stats.currentEstimates ? ` · ${stats.currentEstimates} project${stats.currentEstimates === 1 ? '' : 's'} use a count estimated from canvas size` : ''}</p>
       </div>` : ''}
 
       ${SUMMARY.year && t.historyFrom ? `<p style="margin:-4px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
@@ -4824,7 +4851,8 @@ async function handleClick(e) {
       colors: numOf('colors'), drills: numOf('drills'), special: val('special') || null,
       brand: val('brand') || null, source: val('source') || null,
       price: numOf('price'), shipping: numOf('shipping'), tax: numOf('tax'),
-      sold_price: numOf('sold_price'),   // hours comes from the sessions, not a field
+      sold_price: numOf('sold_price'),
+      ...(numOf('sold_price')!=null && val('sale_currency') ? {sale_currency:val('sale_currency')} : {}),
       rating: Number(document.getElementById('rating')?.dataset.v) || null,
       date_ordered: val('date_ordered') || null, date_received: val('date_received') || null,
       date_started: val('date_started') || null, date_completed: val('date_completed') || null,

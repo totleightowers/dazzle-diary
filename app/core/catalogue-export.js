@@ -1,4 +1,4 @@
-import { wasCompleted } from './status.js';
+import { STATUS, wasCompleted } from './status.js';
 import { productUrl, shopById } from './shops.js';
 import { isOwned } from './ownership.js';
 
@@ -22,7 +22,7 @@ export async function catalogueFile(rows,fields,gallery,thumbnail,progress,signa
   for (const [i,p] of rows.entries()) {
     if (signal.aborted) throw new Error('Export cancelled.');
     progress(i+1);
-    const info = {shop:shopById(p.shop)?.name||p.brand,shape:p.shape,artist:p.artist,status:p.status,
+    const info = {shop:shopById(p.shop)?.name||p.brand,shape:p.shape,artist:p.artist,status:STATUS[p.status]?.label,
       size:p.width_in>0 && p.height_in>0 ? p.width_in+' × '+p.height_in+' in' : '',
       price:p.price!=null?(p.currency||'')+' '+p.price:'',notes:p.notes,location:p.location};
     const url = fields.includes('links') && productUrl(p.shop,p.dac_handle);
