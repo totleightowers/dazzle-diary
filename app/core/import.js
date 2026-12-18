@@ -92,7 +92,13 @@ export function buildPreview(cat, existing, input, shopName = 'Diamond Art Club'
       const p = r.product;
       if (!p) { orderSkipped.push({ r, reason: 'Not found in the catalogue', kind: 'unknown' }); continue; }
       if (p.kind !== 'kit') { orderSkipped.push({ r, reason: p.type || 'Not a canvas', kind: 'notKit' }); continue; }
-      orderKits.push({ r, p });
+      // The same listing can have differently sized round and square canvases.
+      // Without a shape on the order, leave both measurements for review.
+      if (p.options) {
+        const shape = /\b(round|square)\b/i.exec(r.line?.variant || '')?.[1];
+        const selected = p.options.find(o => o.shape?.toLowerCase() === shape?.toLowerCase());
+        orderKits.push({ r, p: { ...p, ...(selected || { shape: null, width_in: null, height_in: null }) } });
+      } else orderKits.push({ r, p });
     }
 
     /* Pricing. The catalogue knows today's LIST price, which is not what was
@@ -144,21 +150,22 @@ export function buildPreview(cat, existing, input, shopName = 'Diamond Art Club'
         renamed: r.loose || norm(p.title) !== norm(r.title),
         handle: p.handle, shop: p.shop, shopName,
         artist: p.artist, cover: p.image,
-        uncertain: (r.candidates || []).length > 1 && !confident && !r.pinned,
+        uncertain: !!(p.options && !p.shape) || ((r.candidates || []).length > 1 && !confident && !r.pinned),
         qty: r.line ? r.line.qty : 1,
         pinned: !!r.pinned,
         alternatives: (() => {
           const all = [...(r.candidates || []), ...(r.variants || [])];
           const seen = new Set();
-          const list = all.filter(c => {
-            const k = c.shop + '/' + c.handle;
+          const list = all.flatMap(c => c.options ? c.options.map(o => ({ ...c, ...o })) : c).filter(c => {
+            const k = c.shop + '/' + c.handle + (c.options ? '/' + c.shape : '');
             return seen.has(k) ? false : (seen.add(k), true);
           });
           return list.length > 1
             ? list.map(c => ({ handle: c.handle, title: c.title, artist: c.artist,
                                price: c.price, cover: c.image, drills: c.drills,
                                colors: c.colors, shop: c.shop, currency: c.currency,
-                               chosen: c.handle === p.handle }))
+                               ...(c.options ? { shape: c.shape, width_in: c.width_in, height_in: c.height_in } : {}),
+                               chosen: c.handle === p.handle && (!c.options || c.shape === p.shape) }))
             : null;
         })(),
         listPrice: p.price, price, priceSource: source,

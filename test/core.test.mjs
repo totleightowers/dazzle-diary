@@ -154,7 +154,7 @@ test('every shop is completely described', () => {
 const HUE_GAP = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
 test('shop hues stay clear of each other', () => {
-  /* 20 degrees, not 30. Seven shops and six coloured statuses share one hue
+  /* 20 degrees, not 30. Eight shops and six coloured statuses share one hue
      circle, and at 30 there was no room left for a seventh shop at all. */
   const hues = SHOPS.map(s => [s.id, s.hue]);
   for (let i = 0; i < hues.length; i++)

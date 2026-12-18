@@ -44,15 +44,32 @@ async function catalogue() {
   if (cache) return cache;
   const rows = await idb.all('catalogue');
   const byNorm = new Map();
+  const index = (key, product) => {
+    if (!byNorm.has(key)) byNorm.set(key, []);
+    byNorm.get(key).push(product);
+  };
   for (const r of rows) {
-    const k = r.title_norm;
-    if (!byNorm.has(k)) byNorm.set(k, []);
-    byNorm.get(k).push(r);
+    // Orders may include the artist and edition in the merchant's title.
+    index(r.title_norm, r);
+    if (r.listingTitle) {
+      const full = norm(r.listingTitle);
+      if (full !== r.title_norm) index(full, r);
+      for (const option of r.options || []) {
+        const selected = { ...r, ...option, options: null };
+        index(norm(r.listingTitle + ' - ' + option.variant_title), selected);
+      }
+    }
   }
   cache = { rows, byNorm };
   return cache;
 }
 const invalidate = () => { cache = null; };
+
+// Keep one stored product per handle. Browse, facets and search need each
+// drill shape before applying stock, price, dimensions or pagination.
+function catalogueChoices(rows) {
+  return rows.flatMap(r => r.options ? r.options.map(option => ({ ...r, ...option })) : r);
+}
 
 function catFor(shopId) {
   return {
@@ -510,6 +527,10 @@ async function fillFromListing(row) {
   // the page carries what the feed leaves out for some shops
   if (listing && needsSpec(listing)) listing = await specForRow(listing);
   if (!listing) return 0;
+  if (listing.options) {
+    const option = listing.options.find(o => o.shape === row.shape);
+    listing = { ...listing, ...(option || { shape: null, width_in: null, height_in: null }) };
+  }
   let filled = 0;
   for (const f of FROM_LISTING) {
     if (blank(row, f) && listing[f] != null) { row[f] = listing[f]; filled++; }
@@ -748,7 +769,7 @@ export async function localApi(path, opts = {}) {
 
   if (p === '/catalogue/facets') {
     const shop = q(url, 'shop');
-    const rows = cache.rows.filter(r => r.kind === 'kit' && (!shop || r.shop === shop));
+    const rows = catalogueChoices(cache.rows.filter(r => r.kind === 'kit' && (!shop || r.shop === shop)));
     const priced = rows.filter(r => r.price != null).map(r => r.price);
     const edges = rows.filter(r => r.width_in && r.height_in)
                       .map(r => Math.max(r.width_in, r.height_in) * 2.54);
@@ -804,6 +825,7 @@ export async function localApi(path, opts = {}) {
     const off = ((await idb.get('meta', 'prefs')) || {}).excluded || [];
     let rows = cache.rows.filter(r => r.kind === 'kit'
       && (shop ? r.shop === shop : !off.includes(r.shop)));
+    rows = catalogueChoices(rows);
     if (shape) rows = rows.filter(r => r.shape === shape);
     if (inStock) rows = rows.filter(r => r.available);
     if (maxPrice) rows = rows.filter(r => r.price != null && r.price <= maxPrice);
@@ -819,9 +841,14 @@ export async function localApi(path, opts = {}) {
     };
 
     if (p === '/catalogue/search') {
-      const n = norm(q(url, 'q') || '');
+      const query = (q(url, 'q') || '').trim();
+      const n = norm(query);
       if (n.length < 2) return [];
-      rows = rows.filter(r => r.title_norm.includes(n) || (r.artist || '').toLowerCase().includes(n));
+      // Match a pasted shop link against the local catalogue only.
+      const link = query.match(/^https:\/\/([^/]+)\/products\/([\w-]+)\/?(?:[?#].*)?$/i);
+      rows = link ? rows.filter(r => shopById(r.shop)?.domain === link[1].toLowerCase() && r.handle === link[2])
+        : rows.filter(r => r.title_norm.includes(n) || (r.artist || '').toLowerCase().includes(n)
+            || (r.listingTitle && norm(r.listingTitle).includes(n)));
       const rank = (r) => r.title_norm === n ? 0 : r.title_norm.startsWith(n) ? 1 : r.title_norm.includes(n) ? 2 : 3;
       rows.sort(bySort[sort] || ((a, b) => rank(a) - rank(b) || (b.available - a.available)
                        || a.title.length - b.title.length || a.title.localeCompare(b.title)));

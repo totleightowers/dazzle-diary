@@ -21,7 +21,7 @@ export async function comparePage(root,bar,h,projectId) {
         ${s?`<svg viewBox="0 0 ${s.side} ${s.side}" role="img" aria-label="${fmt(s.width)} by ${fmt(s.height)} centimetres">
           <rect x="0" y="${s.side-s.height}" width="${s.width}" height="${s.height}" vector-effect="non-scaling-stroke"
           fill="var(--st-started)" stroke="var(--st-started-dot)" stroke-width="2"/></svg>`:'<p>Size unavailable</p>'}
-        <strong>${h(p.title)}</strong>
+        <strong>${h(p.title)}${p.options ? ' · '+h(p.shape) : ''}</strong>
         ${s?`<p>${fmt(s.width)} × ${fmt(s.height)} cm${rotated?' (rotated)':''}<br>
           ${fmt(s.ratio)}× first known area<br>${s.drills?`${s.estimated?'≈ ':''}${Number(s.drills).toLocaleString()} drills`:'Drill count unknown'}</p>
           <button class="chip" data-rotate="${i}">Rotate</button>`:''}
@@ -48,7 +48,7 @@ export async function comparePage(root,bar,h,projectId) {
     if (rev!==revision) return;
     const choices=[...local,...listings];
     options.innerHTML=choices.map((p,i)=>`<button class="panel pad-in" data-compare="${i}">
-      ${h(p.title)} · ${i<local.length?'Logbook':h(p.shop)} · ${p.width_in && p.height_in?
+      ${h(p.title)}${p.options ? ' · '+h(p.shape) : ''} · ${i<local.length?'Logbook':h(p.shop)} · ${p.width_in && p.height_in?
         fmt(p.width_in*2.54)+' × '+fmt(p.height_in*2.54)+' cm':'Size unknown'}</button>`).join('')||'<p>No matches</p>';
     for (const b of options.querySelectorAll('[data-compare]')) b.onclick=()=>{
       if (selected.length<4) selected.push({project:choices[b.dataset.compare]});

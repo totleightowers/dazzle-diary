@@ -210,7 +210,7 @@ public class MainActivity extends Activity {
     private static final String[] ALLOWED = {
         "diamondartclub.com", "mysticaldreamdiamonds.com", "pressedandplaced.com",
         "diamondartuk.co.uk", "fallongems.com", "diamondartstudio.co.uk",
-        "munimade.com",
+        "munimade.com", "diamondartisanshop.com",
         "cdn.shopify.com", "myshopify.com", "wp.com"
     };
 

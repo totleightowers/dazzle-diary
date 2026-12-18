@@ -214,6 +214,8 @@ When the catalogue needs refreshing, pull down from the top of Browse.
 
 The refresh updates the enabled shop catalogues.
 
+For **Diamond Artisan**, refresh the catalogue and search Browse by title or artist, or paste the shop's product link into search. The link is matched locally. When a kit comes in round and square, choose the card for your drill shape. The two canvases can measure differently. Check the shape during order import if the order only names the painting.
+
 ### Metadata that is not in the feed
 
 Some shops publish important specification only on the individual product page.

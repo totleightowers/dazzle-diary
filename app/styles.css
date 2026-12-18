@@ -818,6 +818,9 @@ select.fld {
   --shop-muni: oklch(0.52 0.13 9);
   --shop-muni-bg: oklch(0.965 0.030 9);
   --shop-muni-soft: oklch(0.988 0.008 9);
+  --shop-artisan: oklch(0.52 0.13 230);
+  --shop-artisan-bg: oklch(0.965 0.030 230);
+  --shop-artisan-soft: oklch(0.988 0.008 230);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -842,6 +845,9 @@ select.fld {
     --shop-muni: oklch(0.74 0.11 9);
     --shop-muni-bg: oklch(0.300 0.035 9);
     --shop-muni-soft: oklch(0.245 0.012 9);
+    --shop-artisan: oklch(0.74 0.11 230);
+    --shop-artisan-bg: oklch(0.300 0.035 230);
+    --shop-artisan-soft: oklch(0.245 0.012 230);
   }
 }
 :root[data-theme="dark"] {
@@ -866,6 +872,9 @@ select.fld {
   --shop-muni: oklch(0.74 0.11 9);
   --shop-muni-bg: oklch(0.300 0.035 9);
   --shop-muni-soft: oklch(0.245 0.012 9);
+  --shop-artisan: oklch(0.74 0.11 230);
+  --shop-artisan-bg: oklch(0.300 0.035 230);
+  --shop-artisan-soft: oklch(0.245 0.012 230);
 }
 
 /* project cards: the whisper, plus a pip that carries the actual identity */
@@ -877,6 +886,7 @@ select.fld {
 .card[data-shop="fallon"] { background: var(--shop-fallon-soft); }
 .card[data-shop="das"]    { background: var(--shop-das-soft); }
 .card[data-shop="muni"]   { background: var(--shop-muni-soft); }
+.card[data-shop="artisan"]   { background: var(--shop-artisan-soft); }
 
 .pip { width: 7px; height: 7px; border-radius: 999px; flex: 0 0 auto; display: inline-block; }
 .pip[data-shop="dac"]    { background: var(--shop-dac); }
@@ -886,6 +896,7 @@ select.fld {
 .pip[data-shop="fallon"] { background: var(--shop-fallon); }
 .pip[data-shop="das"]    { background: var(--shop-das); }
 .pip[data-shop="muni"]   { background: var(--shop-muni); }
+.pip[data-shop="artisan"]   { background: var(--shop-artisan); }
 
 /* catalogue cards and shop chips: nothing competing, so use the strong tint */
 .cat-card[data-shop="dac"]    { background: var(--shop-dac-bg);    border-color: var(--shop-dac); }
@@ -895,6 +906,7 @@ select.fld {
 .cat-card[data-shop="fallon"] { background: var(--shop-fallon-bg); border-color: var(--shop-fallon); }
 .cat-card[data-shop="das"]    { background: var(--shop-das-bg);    border-color: var(--shop-das); }
 .cat-card[data-shop="muni"]   { background: var(--shop-muni-bg);   border-color: var(--shop-muni); }
+.cat-card[data-shop="artisan"]   { background: var(--shop-artisan-bg);   border-color: var(--shop-artisan); }
 
 .chip[data-shop="dac"]    { background: var(--shop-dac-bg);    border-color: var(--shop-dac); }
 .chip[data-shop="mdd"]    { background: var(--shop-mdd-bg);    border-color: var(--shop-mdd); }
@@ -903,6 +915,7 @@ select.fld {
 .chip[data-shop="fallon"] { background: var(--shop-fallon-bg); border-color: var(--shop-fallon); }
 .chip[data-shop="das"]    { background: var(--shop-das-bg);    border-color: var(--shop-das); }
 .chip[data-shop="muni"]   { background: var(--shop-muni-bg);   border-color: var(--shop-muni); }
+.chip[data-shop="artisan"]   { background: var(--shop-artisan-bg);   border-color: var(--shop-artisan); }
 .chip[data-shop][aria-pressed="true"] { color: #fff; }
 .chip[data-shop="dac"][aria-pressed="true"]    { background: var(--shop-dac); }
 .chip[data-shop="mdd"][aria-pressed="true"]    { background: var(--shop-mdd); }
@@ -911,6 +924,7 @@ select.fld {
 .chip[data-shop="fallon"][aria-pressed="true"] { background: var(--shop-fallon); }
 .chip[data-shop="das"][aria-pressed="true"]    { background: var(--shop-das); }
 .chip[data-shop="muni"][aria-pressed="true"]   { background: var(--shop-muni); }
+.chip[data-shop="artisan"][aria-pressed="true"]   { background: var(--shop-artisan); }
 :root[data-theme="dark"] .chip[data-shop][aria-pressed="true"],
 .chip[data-shop][aria-pressed="true"] { color: var(--on-shop, #fff); }
 :root[data-theme="dark"] { --on-shop: oklch(0.16 0.02 60); }

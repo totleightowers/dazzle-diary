@@ -159,6 +159,7 @@ diamondartuk.co.uk
 fallongems.com
 diamondartstudio.co.uk
 munimade.com
+diamondartisanshop.com
 cdn.shopify.com
 myshopify.com
 wp.com

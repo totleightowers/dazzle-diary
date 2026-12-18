@@ -93,6 +93,7 @@ The source tree contains adapters for:
 | Diamond Art UK | Shopify | Title-based classification |
 | Fallon Gems | Shopify | Title/description parsing |
 | Diamond Art Studio | WooCommerce | Uses the public WooCommerce Store API |
+| Diamond Artisan | Shopify | Choose round or square to get the matching canvas size |
 | Munimade | Shopify | Some specification fields are fetched lazily from a project's product page |
 
 Dazzle Diary treats things you place diamonds on and finish — including supported non-canvas formats such as coasters or keychains — as projects. Tools and supplies such as pens, wax, trays and loose diamonds are not projects.
