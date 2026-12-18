@@ -290,6 +290,10 @@ Both routes use the same status/date rules.
 
 ## Status and milestone dates
 
+Use the existing project status menu or **Details → Dates** to mark a sale as **Destashed** or a giveaway as **Gifted**. Change its date in Timeline. Choose **In stash** to reverse the change. A painting can stay completed and keep its completion date. The queue and remaining work exclude paintings that have left your stash.
+
+Enter a sale price once in Details. Older sold prices still count as sales, including zero. Previous Sold and Destashed entries both appear as Destashed. Existing dates and notes stay with the project. An unknown price can stay blank.
+
 Status and dates describe the same lifecycle.
 
 The important dates are:
@@ -343,7 +347,7 @@ For projects that can be worked on, the Time section supports:
 - **Start a session**
 - **Stop** an active session
 - **Add past time**
-- removing an incorrect session
+- tapping a saved time to correct its minutes\n- removing an incorrect session
 
 Hours are calculated from sessions.
 
@@ -875,12 +879,6 @@ Pause and resume the timer from the project. Breaks stay excluded when you leave
 ## Painting queue
 
 Open Painting queue on a project or under Logbook filters. Add kits, move them with the buttons or drag them, then set optional start and finish constraints. A weekly budget is shared with Work left on this device. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown. Finished and unavailable kits stay visible but take no time. Removing a plan doesn’t change the project. Only **Start now** changes its status. Challenge dates and results still follow actual activity. Backups append missing plans in order.
-
-## Ownership and sales
-
-Use **Ownership** to record a gift, sale or destash without changing progress, completion dates or sessions. Choose owned again to correct it or record reacquisition. A pre-existing sale amount alone never decides ownership. Wishlist projects are excluded. Filter the logbook by retained or disposed kits.
-
-Completed paintings remain part of your history. Disposed kits leave remaining work, the active queue and unfinished challenge cohorts. Summary separates current ownership from historical activity and spending, and reports sold amounts by currency using the disposition date for period views. The current disposition is reversible. This is not a transaction ledger.
 
 ## Share a catalogue
 

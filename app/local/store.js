@@ -1539,9 +1539,9 @@ export async function localApi(path, opts = {}) {
             row.tags = [...new Set([...(mine.tags || []), ...row.tags])];
             if (row.tags.length === (mine.tags || []).length) delete row.tags;
           }
-          if (mine.disposition) {
+          if (mine.disposition || mine.sold_price != null && mine.sold_price !== '') {
             for (const f of ['disposition','disposition_on','disposition_note','sale_currency']) delete row[f];
-          } else if (row.disposition==='sold' && mine.sold_price==null && row.sold_price!=null) {
+          } else if (disposition(row)==='destashed' && row.disposition && row.sold_price!=null) {
             mine.sold_price=row.sold_price;
           }
           if (mine.local_legend) delete row.local_legend;

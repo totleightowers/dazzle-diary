@@ -31,3 +31,18 @@ test('review saves only once, then minutes can be corrected',async()=>{
   assert.equal(r.hours,0.5);
   assert.equal(r.status,'started');
 });
+
+test('one session row allows minute correction without a second list',async()=>{
+  const m=await mount({width:320});
+  const p=await m.seed({title:'Evening',status:'started'});
+  await m.api('/projects/'+p.id+'/sessions',{method:'POST',body:{minutes:45,note:'Blue sky',on:'2026-11-22'}});
+  await m.go('#/p/'+p.id);
+  assert.doesNotMatch(m.text(),/Edit logged minutes/);
+  assert.equal(m.all('.session-time').length,1);
+  m.find('.session-time input').value='30';
+  await m.tap('.session-time [data-act="editminutes"]');
+  const row=await m.api('/projects/'+p.id);
+  assert.equal(row.hours,0.5);
+  assert.equal(row.sessions.length,1);
+  assert.equal(row.sessions[0].note,'Blue sky');
+});

@@ -338,6 +338,11 @@ img { max-width: 100%; display: block; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px;
        padding: 11px 0; border-bottom: 1px solid var(--line-soft); }
 .row:last-child { border-bottom: 0; }
+.session-time { min-width: 0; }
+.session-time summary { cursor: pointer; padding: 12px 0; }
+.session-time .fld { max-width: 8rem; margin: 6px 0; }
+.opts.outcomes { margin-block: 10px; gap: 4px; }
+.opts.outcomes .opt { min-width: 0; font-size: 13px; }
 .row .k { font-size: 13px; color: var(--ink-mute); }
 .row .v { font-size: 14px; font-weight: 600; text-align: right; }
 .artist-row { width: 100%; min-height: 48px; text-align: left; }
