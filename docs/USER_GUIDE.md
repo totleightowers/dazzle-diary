@@ -847,3 +847,9 @@ Open **Work left** on a project. Dazzle divides positive drill changes by total 
 ## Check a picture
 
 In Browse, choose **Check a picture**. Optionally trim screenshot edges before selecting a file. This compares light and dark details with saved covers and gallery pictures, including wishlist projects. The short list is a hint only. Missing pictures, similar patterns and crops can mislead. Browse still uses shop and product identifiers for exact listing matches. Only derived fingerprints of cached files are saved locally. Your query is discarded. This first version uses the photo picker.
+
+## Tags and storage
+
+Open **Tags and storage** on a project. Manage tags to create, rename or delete a tag across the logbook. Return to the project, tick the tags you want, enter an optional location and save. Search by typing a tag or location, use Filters for exact matches, or choose them in a challenge. Removing a tag detaches it from all kits. A rule referring to a removed tag needs a new choice.
+
+CSV lists tag names and location. Backups include definitions and assignments. Restore matches names ignoring case and extra spaces, remaps conflicting IDs, combines assignments and keeps existing locations.

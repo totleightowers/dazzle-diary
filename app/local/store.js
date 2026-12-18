@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { assigned, mergeTags, label, tagKey } from '../core/tags.js';
 import { pace, paceSamples } from '../core/pace.js';
 import { gridProgress } from '../core/progress-grid.js';
 import * as idb from './idb.js';
@@ -425,11 +426,12 @@ async function syncOne(shop, job, want) {
 
 /* ------------------------------------------------------------- projects */
 const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in','height_in','colors','drills',
-  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress','grid',
+  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress','grid','tags','location',
   'date_ordered','date_received','date_started','date_completed','order_ref','order_total','order_items',
   'order_flag','dac_handle','shop','cover','covers','cover_hifi','notes','holds','rating'];
 
 const projects = () => idb.all('projects');
+const getTags = async () => await idb.get('meta','tags-v1') || [];
 
 async function withPhotos(p) {
   if (!p) return p;
@@ -988,6 +990,29 @@ export async function localApi(path, opts = {}) {
     return { job: job.id };
   }
 
+  if (p === '/tags') {
+    const tags = await getTags();
+    if (m === 'GET') return tags;
+    const {id,name} = json();
+    const target = tags.find(t=>t.id === id);
+    if (id && !target) throw new Error('Tag no longer exists.');
+    if (m === 'DELETE' && target) {
+      for (const r of await projects()) {
+        if (!r.tags?.includes(id)) continue;
+        r.tags = r.tags.filter(x=>x!==id);
+        await idb.put('projects',r);
+      }
+      tags.splice(tags.indexOf(target),1);
+    } else {
+      if (!label(name) || tags.some(t=>t!==target && tagKey(t.name)===tagKey(name)))
+        throw new Error('Enter a unique tag name.');
+      if (target) target.name = label(name);
+      else tags.push({id:crypto.randomUUID(),name:label(name)});
+    }
+    await idb.put('meta',tags,'tags-v1');
+    return tags;
+  }
+
   if (p === '/projects' && m === 'GET') {
     let rows = await projects();
     const status = q(url, 'status'), qq = (q(url, 'q') || '').toLowerCase();
@@ -1326,7 +1351,8 @@ export async function localApi(path, opts = {}) {
      the progress history — see core/challenges.js. */
   if (p === '/challenges' || p.startsWith('/challenges/')) {
     const all = async () => (await idb.get('meta', 'challenges')) || [];
-    const shopName = (f, v) => (f === 'shop' ? (shopById(v) || {}).name || v : v);
+    const tagNames = new Map((await getTags()).map(t=>[t.id,t.name]));
+    const shopName = (f, v) => f === 'tags' ? tagNames.get(v) || 'Removed tag' : (f === 'shop' ? (shopById(v) || {}).name || v : v);
     /* What a screen needs to draw one: the rule in words, and the ids of the
        kits in each section. Ids rather than rows — the logbook already has
        the rows, with their covers. */
@@ -1417,6 +1443,8 @@ export async function localApi(path, opts = {}) {
     if (!data || !Array.isArray(data.projects))
       throw Object.assign(new Error('That is not a logbook backup.'), { status: 400 });
 
+    const {tags,ids:tagMap} = mergeTags(await getTags(),Array.isArray(data.tags) ? data.tags : []);
+    await idb.put('meta',tags,'tags-v1');
     const existing = await projects();
     const keyOf = (r) => (r.title || '').toLowerCase() + '::' + (r.order_ref || '');
     const here = new Map(existing.map(r => [keyOf(r), r.id]));
@@ -1432,7 +1460,9 @@ export async function localApi(path, opts = {}) {
     // `hours` is derived from sessions now, so a backup's copy must not win
     const KEEP_MINE = new Set(['progress', 'grid', 'hours', 'notes', 'sold_price', 'id', 'created_at']);
     let updated = 0, fieldsChanged = 0;
-    for (const row of data.projects) {
+    for (const source of data.projects) {
+      const row = {...source};
+      if ('tags' in row) row.tags = (Array.isArray(row.tags) ? row.tags : []).map(x=>tagMap.get(x)).filter(Boolean);
       const key = keyOf(row);
       if (here.has(key)) {
         const id = here.get(key);
@@ -1440,6 +1470,11 @@ export async function localApi(path, opts = {}) {
         const mine = await idb.get('projects', id);
         if (mine) {
           let touched = false;
+          if (row.tags) {
+            row.tags = [...new Set([...(mine.tags || []), ...row.tags])];
+            if (row.tags.length === (mine.tags || []).length) delete row.tags;
+          }
+          if (mine.location) delete row.location;
           for (const [f, v] of Object.entries(row)) {
             // `cover` and `covers` name files on the machine the backup came
             // from. Taking them produces a carousel of broken images — six
@@ -1590,6 +1625,8 @@ export async function localApi(path, opts = {}) {
         const c = normaliseChallenge(raw);
         if (!c.name || have.has(c.name.toLowerCase())) continue;
         have.add(c.name.toLowerCase());
+        for (const group of c.groups) for (const condition of group.conds)
+          if (condition.f === 'tags') condition.vals = condition.vals.map(v=>tagMap.get(v) || 'removed');
         c.picks = c.picks.map((id) => idMap.get(id)).filter((id) => id != null);
         mine.push({ ...c, id: nextId++, created_at: (raw && raw.created_at) || nowIso() });
         challengesAdded++;
@@ -2212,8 +2249,10 @@ export async function localApi(path, opts = {}) {
   }
 
   if (p === '/export') {
-    const rows = await projects();
-    const cols = Object.keys(rows[0] || { id: 1 });
+    const rows = (await projects()).map(r=>({...r}));
+    const tags = await getTags();
+    for (const r of rows) r.tags = assigned(r,tags).map(t=>t.name).join(' | ');
+    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>k!=='grid'), 'tags','location'])];
     const esc = (v) => v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
     return { __csv: [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n') };
   }
