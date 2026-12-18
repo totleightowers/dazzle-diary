@@ -865,3 +865,7 @@ To use stock, fill in the code system, exact code, shape, finish and quantity on
 Choose **Add a drill list** on a project, or open its existing colours. Type one code per line. To include details, separate columns with a vertical bar, leaving empty columns in place. For example, `Z3865 | Snow | X | Kit maker | Square | Sparkle | 200`. Check every row before confirming. The list appears in Find a drill and in the shortage code suggestions. Search results are possible sources, so check systems and finishes yourself.
 
 Your confirmed list takes priority over catalogue refreshes. Delete the local list to use shop data again. JSON backups include your edits and merge keeps an existing local list. Photo recognition remains experimental.
+
+## Painting recap
+
+In Summary pick a year or month and choose **Preview recap**. Recorded totals use the same dates as Summary and may be incomplete if activity was undated or estimated. Spend is grouped by currency. Favourites count completed kits. Titles and available pictures show up to three examples. Each optional detail starts off. Check the preview before sharing the portrait PNG or text. The text version has no pictures.

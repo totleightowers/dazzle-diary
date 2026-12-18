@@ -1,3 +1,4 @@
+import { showRecap } from './recap.js';
 import { readLegend, legendText } from './core/legend.js';
 import { inventory } from './spares.js';
 import { assigned } from './core/tags.js';
@@ -3395,6 +3396,9 @@ async function loadBrowse(reset) {
 /* ========================================================== #/summary */
 const MONTHS = ['January','February','March','April','May','June',
                 'July','August','September','October','November','December'];
+route(/^#\/recap\/(\d{4}(?:-\d{2})?)$/, async period =>
+  showRecap($out,period,topbar('Painting recap',{back:'#/summary',sub:true}),today(),toast));
+
 const SUMMARY = { year: null, month: null };
 
 const hoursText = (h) => {
@@ -3596,6 +3600,7 @@ route(/^#\/summary$/, async () => {
           ${s.months.map((mm) => chip(MONTHS[Number(mm) - 1].slice(0, 3), SUMMARY.month === mm, 'summonth', mm)).join('')}
         </div>` : ''}
         <p style="margin:10px 2px 0;font-size:13px;font-weight:600;color:var(--ink-mid)">${h(periodName)}</p>
+        ${SUMMARY.year ? `<button class="btn ghost" data-go="#/recap/${h(SUMMARY.year)}${SUMMARY.month?'-'+h(SUMMARY.month):''}">Preview recap</button>` : ''}
       </div>
 
       ${tiles(
