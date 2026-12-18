@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { adjust, mergeStock } from '../core/spares.js';
 import { assigned, mergeTags, label, tagKey } from '../core/tags.js';
 import { pace, paceSamples } from '../core/pace.js';
 import { gridProgress } from '../core/progress-grid.js';
@@ -431,6 +432,7 @@ const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in',
   'order_flag','dac_handle','shop','cover','covers','cover_hifi','notes','holds','rating'];
 
 const projects = () => idb.all('projects');
+const emptyStock = {version:1,revision:0,rows:[]};
 const getTags = async () => await idb.get('meta','tags-v1') || [];
 
 async function withPhotos(p) {
@@ -990,6 +992,13 @@ export async function localApi(path, opts = {}) {
     return { job: job.id };
   }
 
+  if (p === '/spares') {
+    if (m === 'GET') return await idb.get('meta','spares') || emptyStock;
+    const op = json();
+    if (op.row?.project_id && !await idb.get('projects',op.row.project_id)) throw new Error('Unknown project.');
+    return idb.updateMeta('spares', (state=emptyStock)=>adjust(state,op));
+  }
+
   if (p === '/tags') {
     const tags = await getTags();
     if (m === 'GET') return tags;
@@ -1166,6 +1175,9 @@ export async function localApi(path, opts = {}) {
          on a canvas you deleted are not hours you worked. */
       for (const x of await idb.byIndex('sessions', 'project_id', id)) await idb.del('sessions', x.id);
       for (const x of await idb.byIndex('progress', 'project_id', id)) await idb.del('progress', x.id);
+      await idb.updateMeta('spares',(s=emptyStock)=>({...s,revision:s.revision+1,rows:s.rows
+        .filter(r=>r.kind!=='need' || r.project_id!==id)
+        .map(r=>r.project_id===id ? {...r,project_id:null} : r)}));
       await idb.del('projects', id);
       // a kit picked into a challenge by hand goes with it, or the count is wrong
       const challenges = (await idb.get('meta', 'challenges')) || [];
@@ -1504,6 +1516,9 @@ export async function localApi(path, opts = {}) {
       idMap.set(row.id, newId);
       added++;
     }
+
+    if (Array.isArray(data.spares?.rows))
+      await idb.updateMeta('spares',(s=emptyStock)=>mergeStock(s,data.spares.rows,idMap));
 
     /* Sessions: like photos, nothing else can reproduce them. Matched on the
        day and the length, so restoring the same backup twice does not double

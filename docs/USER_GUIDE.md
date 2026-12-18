@@ -853,3 +853,9 @@ In Browse, choose **Check a picture**. Optionally trim screenshot edges before s
 Open **Tags and storage** on a project. Manage tags to create, rename or delete a tag across the logbook. Return to the project, tick the tags you want, enter an optional location and save. Search by typing a tag or location, use Filters for exact matches, or choose them in a challenge. Removing a tag detaches it from all kits. A rule referring to a removed tag needs a new choice.
 
 CSV lists tag names and location. Backups include definitions and assignments. Restore matches names ignoring case and extra spaces, remaps conflicting IDs, combines assignments and keeps existing locations.
+
+## Spare drills and shortages
+
+Open Spare drills on a project or in Settings. Enter loose drills or bags, or choose unknown quantity. Record actual leftovers yourself after finishing. A source kit is optional for stock. A shortage belongs to one project. Use the code suggestions from its colour list or type a code.
+
+To use stock, fill in the code system, exact code, shape, finish and quantity on both entries. Choose the matching container and the amount to deduct. Both quantities drop together. Edit unknown quantities before consuming them. Resolve separately if you obtained replacements elsewhere. Other kits are possible sources only. Deleting a kit removes its shortages and retains independent stock. Restore adds missing entries by ID and keeps local quantities.
