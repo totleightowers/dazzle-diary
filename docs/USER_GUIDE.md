@@ -353,13 +353,16 @@ For projects that can be worked on, the Time section supports:
 - **Start a session**
 - **Stop** an active session
 - **Add past time**
-- tapping a saved time to correct its minutes\n- removing an incorrect session
+- tapping a saved time to correct its minutes
+- removing an incorrect session
 
 Hours are calculated from sessions.
 
 A timer that was running when the app was closed is recovered when the app opens again.
 
-Wish-list and not-yet-received projects do not show the session controls.
+You can start the timer on Received, Started and On hold paintings. Starting or resuming work marks the painting Started and takes it out of the queue. Stop or discard the timer before transferring the painting. Return to an active timer from My Logbook. Correct past time in the session list.
+
+Recording positive progress on a Received painting also starts it. If you lower a completed painting below 100%, confirm whether to reopen it and clear its completion date. Earlier finishes on gifted or destashed paintings are preserved.
 
 ### Holds
 

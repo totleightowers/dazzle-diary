@@ -15,7 +15,7 @@ import { wireSections } from './sections.js';
 import { api, isStandalone } from './api.js';
 import { FAMILY_SWATCH, FAMILIES } from './core/colourstats.js';
 import { statusFromDates, applyStatus, parseHolds, openHold, heldDays,
-         ALL_STATUSES, isTransfer, wasCompleted } from './core/status.js';
+         ALL_STATUSES, isTransfer, wasCompleted, canTime } from './core/status.js';
 import { productUrl, shopById, displayCurrency, SHOPS, CURRENCIES } from './core/shops.js';
 import { buildTickScript, buildLegendScript } from './core/dacsync.js';
 import { buildOrdersScript } from './core/dacorders.js';
@@ -581,9 +581,20 @@ function restoreScroll(hash) {
 /** Start this screen at the top next time — filters changed, so the old place means nothing. */
 const forgetScroll = (hash) => scrollMem.delete(hash);
 
+// Keep in-progress edits through a rating, timer action or a change of pane
+// layout. Only navigation away from the editor may discard these drafts.
+let draftRoute='', drafts={};
 async function render() {
   const hash = location.hash || '#/';
   rememberScroll();
+  if (draftRoute!==hash) {
+    if (Object.keys(drafts).length && !confirm('Discard your unsaved edits on this page?')) {
+      location.hash=draftRoute;
+      return;
+    }
+    drafts={};
+    draftRoute=hash;
+  }
 
   // a catalogue pick belongs to the form it was picked for, and to nothing else
   if (!/^#\/new/.test(hash)) S.fromCatalogue = null;
@@ -606,6 +617,7 @@ async function render() {
     editing = null;
   }
 
+  if (editing && hash===editing.hash && formIsDirty()) restoreForm = readForm();
   const two = setupPanes();
   /* With nothing open there is nothing for the right-hand pane to say but
      "pick a project", so the logbook takes the whole display instead, and the
@@ -649,6 +661,7 @@ async function render() {
 /* ==================================================================== #/ */
 async function loadLogbook() {
   S.tags = await api('/tags');
+  S.timer = await api('/timer');
   const [projects, meta, challenges] = await Promise.all([api('/projects'), api('/state'),
     S.mode === 'challenges' ? api('/challenges') : null]);
   S.projects = projects; S.meta = meta;
@@ -1137,6 +1150,7 @@ function paintLogbook() {
         <button class="iconbtn" data-go="#/settings" aria-label="Settings">${svg('cog')}</button>
         <span class="avatar">JL</span>` })}
       ${modeSwitch()}
+      ${S.timer ? `<button class="chip" data-go="#/p/${S.timer.project_id}">${S.timer.state==='paused'?'Paused':'Timing'} · ${h(S.timer.title)}</button>` : ''}
       <div class="search">
         ${svg('search', 18)}
         <input id="q" value="${h(S.q)}" placeholder="Search title, artist, tag or location" autocomplete="off">
@@ -1948,6 +1962,26 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       </div>
 
       <div class="pad stack" style="padding-top:16px;padding-bottom:26px">
+        ${(() => {
+          const timing=S.timer?.project_id===p.id;
+          if (!timing && !canTime(p.status)) return '';
+          if (S.timer && !timing) return `<button class="chip" data-go="#/p/${S.timer.project_id}">Timer · ${h(S.timer.title)}</button>`;
+          return `<div id="session-controls">
+          <div class="tool-actions">
+            ${timing ? `<button class="btn ghost" data-act="pausetimer">${S.timer.state==='paused'?'Resume':'Pause'}</button>`:''}
+            <button class="btn ${S.timer && S.timer.project_id === p.id ? 'danger' : 'ghost'}"
+                    style="flex:1 1 auto" data-act="${S.timer && S.timer.project_id === p.id ? 'stoptimer' : 'starttimer'}"
+                    data-id="${p.id}">${S.timer && S.timer.project_id === p.id
+                      ? `Stop · ${minsText(elapsed(S.timer).minutes)}`
+                      : p.status==='received'?'Start painting and time it':p.status==='onHold'?'Resume painting and time it':'Start a session'}</button>
+          </div>
+          ${timing ? `<div class="tool-fields"><label>Review after hours (1–24)<input id="review-hours" type="number"
+            value="${Number(localStorage.getItem('review-hours'))||12}" min="1" max="24"></label></div>
+            <div id="timer-review" hidden><p id="review-why"></p><label>Active minutes<input class="fld" type="number" id="review-minutes"></label>
+              <div class="tool-actions"><button class="btn primary" data-act="confirmtimer">Save time</button>
+              </div></div><button class="chip" data-act="discardtimer">Discard session</button>`:''}
+          </div>`;
+        })()}
         ${p.status === 'started' || p.progress || p.grid ? `
         <div class="panel" style="padding:18px">
           <div style="display:flex;align-items:baseline;justify-content:space-between">
@@ -1959,7 +1993,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
                  aria-label="Progress" style="--fill:${p.progress || 0}%;margin-top:14px">
           <p style="margin:2px 0 0;font-size:12px;color:var(--ink-mute)">Drag to log where you are today. Saved automatically.</p>`}
         </div>` : ''}
-        ${p.status !== 'wishlist' || p.grid ? '<div id="sections" class="panel pad-in"></div>' : ''}
+        ${canTime(p.status) || p.grid ? '<div id="sections" class="panel pad-in"></div>' : ''}
 
         <details class="panel pad-in">
           <summary>Tags and storage · ${h([...assigned(p,tags).map(t=>t.name),p.location].filter(Boolean).join(' · ') || 'Edit')}</summary>
@@ -1973,7 +2007,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           ${fullPictures(p).length ? `<button class="chip" data-go="#/chart/${p.id}">Confetti preview</button>` : ''}
           ${canQueue(p) ? `<button class="chip" id="queue-membership">${queueLabel()}</button>` : ''}
           <button class="chip" data-go="#/compare/${p.id}">Compare sizes</button></div>
-        ${estimate && isOwned(p) && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
+        ${estimate && isOwned(p) && !['completed','abandoned'].includes(p.status) ? `<details class="panel pad-in" id="pace">
           <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
             estimate.hours === 0 ? 'Finished' : num(Math.ceil(estimate.hours * 10) / 10) + ' hours estimated'}</summary>
           ${estimate.remaining != null ? `<p>${num(estimate.remaining)} drills left · ${estimate.estimated ? 'estimated' : 'recorded'} count</p>` : ''}
@@ -2054,20 +2088,6 @@ route(/^#\/p\/(\d+)$/, async (id) => {
               empty: 'No time logged yet',
               total: list.length ? ['Total', minsText(mins)] : null,
               act: 'delsession', id: p.id })}
-          ${S.timer && !timing ? `<button class="chip" data-go="#/p/${S.timer.project_id}">Timer · ${h(S.timer.title)}</button>`:''}
-          <div class="tool-actions">
-            ${timing ? `<button class="btn ghost" data-act="pausetimer">${S.timer.state==='paused'?'Resume':'Pause'}</button>`:''}
-            <button class="btn ${S.timer && S.timer.project_id === p.id ? 'danger' : 'ghost'}"
-                    style="flex:1 1 auto" data-act="${S.timer && S.timer.project_id === p.id ? 'stoptimer' : 'starttimer'}"
-                    data-id="${p.id}">${S.timer && S.timer.project_id === p.id
-                      ? `Stop · ${minsText(elapsed(S.timer).minutes)}`
-                      : 'Start a session'}</button>
-          </div>
-          ${timing ? `<div class="tool-fields"><label>Review after hours (1–24)<input id="review-hours" type="number"
-            value="${Number(localStorage.getItem('review-hours'))||12}" min="1" max="24"></label></div>
-            <div id="timer-review" hidden><p id="review-why"></p><label>Active minutes<input class="fld" type="number" id="review-minutes"></label>
-              <div class="tool-actions"><button class="btn primary" data-act="confirmtimer">Save time</button>
-              <button class="btn ghost" data-act="discardtimer">Discard</button></div></div>`:''}
           <details class="sect" style="margin-top:8px">
             <summary><span class="label" style="margin:0">Add past time</span></summary>
             <div class="grid2" style="margin-top:8px">
@@ -2173,7 +2193,20 @@ route(/^#\/p\/(\d+)$/, async (id) => {
     [...cur.children].forEach((c) => c.setAttribute('aria-pressed', c === b));
   };
 
-  wireSections(p, render, toast);
+  wireSections(p, render, toast, drafts);
+  const storage=document.getElementById('storage');
+  const checks=[...document.querySelectorAll('[data-tag]')];
+  const selection=()=>checks.filter(x=>x.checked).map(x=>x.dataset.tag);
+  if (drafts.tags) {
+    storage.value=drafts.tags.location;
+    checks.forEach(x=>{x.checked=drafts.tags.tags.includes(x.dataset.tag);});
+    storage.closest('details').open=true;
+  }
+  storage.oninput=()=>{
+    drafts.tags={tags:selection(),location:storage.value};
+    document.getElementById('save-tags').textContent='Save changes';
+  };
+  checks.forEach(x=>{x.onchange=storage.oninput;});
   const membership = document.getElementById('queue-membership');
   if (membership) membership.onclick = async () => {
     if (membership.disabled) return;
@@ -2188,8 +2221,9 @@ route(/^#\/p\/(\d+)$/, async (id) => {
     finally { membership.disabled = false; }
   };
   document.getElementById('save-tags').onclick = async () => {
-    const tags = [...document.querySelectorAll('[data-tag]')].filter(x=>x.checked).map(x=>x.dataset.tag);
-    await api('/projects/'+id,{method:'PATCH',body:JSON.stringify({tags,location:document.getElementById('storage').value.trim()})});
+    const tags = selection();
+    await api('/projects/'+id,{method:'PATCH',body:JSON.stringify({tags,location:storage.value.trim()})});
+    delete drafts.tags;
     render();
   };
   const weekly = document.getElementById('weekly');
@@ -2213,10 +2247,20 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       if (p.drills) document.getElementById('placed').textContent =
         num(Math.round(p.drills * v / 100)) + ' of ' + num(p.drills) + ' placed';
       clearTimeout(t);
-      t = setTimeout(() => api('/projects/' + p.id, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ progress: v, ...(v >= 100 && !isTransfer(p.status) ? { status: 'completed', date_completed: p.date_completed || today() } : {}) })
-      }), 400);
+      t = setTimeout(async () => {
+        const patch={progress:v};
+        if (p.status==='completed' && v<100 && v!==p.progress) {
+          if (!confirm('Reopen this painting as Started and clear its completion date?')) {
+            if (pct.isConnected) await render();
+            return;
+          }
+          Object.assign(patch,{status:'started',date_completed:null});
+        }
+        try {
+          const saved=await api('/projects/'+p.id,{method:'PATCH',body:JSON.stringify(patch)});
+          if (document.getElementById('pct')===pct && saved.status!==p.status) await render();
+        } catch(e) { toast(e.message); if (pct.isConnected) await render(); }
+      },400);
     };
   }
   const notes = document.getElementById('notes');
@@ -2687,7 +2731,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
 
   // anything typed before a "keep editing" comes back before the snapshot is taken
   if (restoreForm) { applyForm(restoreForm); restoreForm = null; noteDates(); cmHint(); recalc(); }
-  editing = { hash: location.hash, opened: readForm() };
+  if (!editing || editing.hash!==location.hash) editing = { hash: location.hash, opened: readForm() };
 
   // catalogue autocomplete: fills everything DAC knows
   const titleEl = document.getElementById('title'), sugg = document.getElementById('sugg');
@@ -2823,6 +2867,12 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
         Missing counts mean DAC has not published them or this list needs refreshing in Settings.`}</p>
     </div>
   </div>`;
+  const legendInput=document.getElementById('legend-text');
+  if (drafts.legend!=null) {
+    legendInput.value=drafts.legend;
+    legendInput.closest('details').open=true;
+  }
+  legendInput.oninput=()=>{drafts.legend=legendInput.value;};
   const update = async remove=>{
     try {
       const text = document.getElementById('legend-text').value;
@@ -2830,6 +2880,7 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
         'Confirm all '+readLegend(text).length+' rows after checking codes, symbols and counts?';
       if (!confirm(message)) return;
       await api('/projects/'+id+'/legend',{method:remove?'DELETE':'PUT',body:JSON.stringify({text,confirmed:true})});
+      delete drafts.legend;
       render();
     } catch(e) { toast(e.message); }
   };
@@ -4785,6 +4836,14 @@ async function handleClick(e) {
     body.date_gifted = val('date_gifted') || null;
     if (val('disposition_note') !== undefined) body.disposition_note = val('disposition_note') || null;
     if (!document.getElementById('progress')) delete body.progress;
+    if (id && body.status==='completed' && body.progress!=null && body.progress<100) {
+      const original=await api('/projects/'+id);
+      if (original.status==='completed' && body.progress!==original.progress) {
+        if (!confirm('Reopen this painting as Started and clear its completion date?')) return;
+        body.status='started';
+        body.date_completed=null;
+      }
+    }
     // sent even when empty: unlinking is a change like any other
     body.dac_handle = titleEl.dataset.handle || null;
     body.holds = titleEl.dataset.holds || null;
