@@ -2,6 +2,7 @@ import { isOwned } from './core/ownership.js';
 import { chartPage } from './chart.js';
 import { comparePage } from './compare.js';
 import { exportPage } from './catalogue-export.js';
+import { available as canQueue } from './core/queue.js';
 import { showQueue } from './queue.js';
 import { elapsed } from './core/timer.js';
 import { showRecap } from './recap.js';
@@ -1015,7 +1016,6 @@ function logbookFilters() {
     ${row('Tag', S.tags.map(t=>chip('lbtags',h(t.id),t.name,f.tags===t.id)).join(''))}
     ${row('Location', [...new Set(S.projects.map(p=>p.location).filter(Boolean))].map(x=>chip('lblocation',h(x),x,f.location===x)).join(''))}
     <button class="chip" data-go="#/catalogue-export">Share catalogue</button>
-    <button class="chip" data-go="#/queue">Painting queue</button>
     <button class="chip" data-go="#/tags">Manage tags</button>
     ${row('Drill shape', ['Round', 'Square'].map((sh) => chip('lbshape', sh, sh, f.shape === sh)).join(''))}
     ${row('Canvas size (longest edge)', SIZE_BUCKETS.map((b) => chip('lbsize', b.k, b.label, f.size === b.k)).join(''))}
@@ -1287,6 +1287,7 @@ const modeSwitch = () => `
   <div class="seg tight modeswitch" role="group" aria-label="View">
     <button data-act="mode" data-k="stash" aria-pressed="${S.mode !== 'challenges'}">Stash</button>
     <button data-act="mode" data-k="challenges" aria-pressed="${S.mode === 'challenges'}">Challenges</button>
+    <button data-go="#/queue" aria-label="Painting queue"${location.hash === '#/queue' ? ' aria-current="page" disabled' : ''}>Queue</button>
   </div>`;
 
 // the sections borrow the stash's own tints: waiting, under way, finished
@@ -1838,7 +1839,9 @@ route(/^#\/chart\/(\d+)$/, async id=>{
 
 /* =============================================================== #/p/:id */
 route(/^#\/p\/(\d+)$/, async (id) => {
-  const [p, estimates] = await Promise.all([api('/projects/' + id), api('/pace?id=' + id)]);
+  const [p, estimates, queue] = await Promise.all([api('/projects/' + id), api('/pace?id=' + id), api('/queue')]);
+  let queued = queue.some(entry => entry.id === p.id);
+  const queueLabel = () => queued ? 'Remove from queue' : 'Add to queue';
   const estimate = estimates[id];
   S.timer = await api('/timer');
   const tags = await api('/tags');
@@ -1966,7 +1969,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
             <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
         </details>
         <div class="tool-actions"><button class="chip" data-go="#/chart/${p.id}">Analyse a chart</button>
-          <button class="chip" data-go="#/queue">Painting queue</button>
+          ${canQueue(p) ? `<button class="chip" id="queue-membership">${queueLabel()}</button>` : ''}
           <button class="chip" data-go="#/compare/${p.id}">Compare sizes</button></div>
         ${estimate && isOwned(p) && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
           <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
@@ -2169,6 +2172,19 @@ route(/^#\/p\/(\d+)$/, async (id) => {
   };
 
   wireSections(p, render, toast);
+  const membership = document.getElementById('queue-membership');
+  if (membership) membership.onclick = async () => {
+    if (membership.disabled) return;
+    membership.disabled = true;
+    try {
+      const items = await api('/queue/' + p.id, { method: queued ? 'DELETE' : 'PUT' });
+      queued = items.some(entry => entry.id === p.id);
+      // Leave any unsaved notes, tags and section edits on screen.
+      membership.textContent = queueLabel();
+      toast(queued ? 'Added to queue' : 'Removed from queue');
+    } catch (e) { toast(e.message); }
+    finally { membership.disabled = false; }
+  };
   document.getElementById('save-tags').onclick = async () => {
     const tags = [...document.querySelectorAll('[data-tag]')].filter(x=>x.checked).map(x=>x.dataset.tag);
     await api('/projects/'+id,{method:'PATCH',body:JSON.stringify({tags,location:document.getElementById('storage').value.trim()})});

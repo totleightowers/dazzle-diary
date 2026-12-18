@@ -121,3 +121,37 @@ export async function finishTimer(decide) {
     tx.onabort=tx.onerror=()=>reject(tx.error);
   });
 }
+
+// Check queue membership against the current projects in the same transaction.
+// Read only queued projects and candidates, even for a large stash.
+export async function updateQueue(candidates, transform) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['meta', 'projects'], 'readwrite');
+    const meta = tx.objectStore('meta');
+    const request = meta.get('queue');
+    let next;
+    request.onsuccess = () => {
+      const items = request.result || [];
+      const ids = new Set([...items.map(x => x.id), ...candidates]);
+      const rows = new Map();
+      function finish() {
+        try {
+          next = transform(items, rows);
+          if (next !== items) meta.put(next, 'queue');
+        } catch (e) { reject(e); }
+      }
+      if (!ids.size) return finish();
+      const projects = tx.objectStore('projects');
+      for (const id of ids) {
+        const row = projects.get(id);
+        row.onsuccess = () => {
+          rows.set(id, row.result);
+          if (rows.size === ids.size) finish();
+        };
+      }
+    };
+    tx.oncomplete = () => resolve(next);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}

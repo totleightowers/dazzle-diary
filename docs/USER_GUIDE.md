@@ -884,7 +884,11 @@ Pause and resume the timer from the project. Breaks stay excluded when you leave
 
 ## Painting queue
 
-Open Painting queue on a project or under Logbook filters. Add kits, move them with the buttons or drag them, then set optional start and finish constraints. A weekly budget is shared with Work left on this device. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown. Finished and unavailable kits stay visible but take no time. Removing a plan doesn’t change the project. Only **Start now** changes its status. Challenge dates and results still follow actual activity. Backups append missing plans in order.
+Only paintings marked **Received, not started** can join the queue. On a painting, choose **Add to queue** to put it last, or **Remove from queue** to take it out. These actions keep you on the painting and leave other plans alone.
+
+To manage all your plans, open **Queue** beside Stash and Challenges in My Logbook. Move paintings with the buttons or drag them, then set optional start and finish dates. A weekly budget is shared with Work left on this device. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown.
+
+Changing the status removes the painting from the queue. **Start now** marks it Started and removes its plan, as does logging the first session. Removing a plan by hand leaves the status alone. Returning to **Received, not started** lets you add the painting again. Challenge dates and results still follow actual activity. Restoring a backup appends missing plans in order, skipping paintings with any other status.
 
 ## Share a catalogue
 

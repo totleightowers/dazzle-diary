@@ -306,6 +306,10 @@ A project has one current `status`. Destashed and Gifted use `date_destashed` an
 
 Older records are interpreted when read. A sale price without an explicit ownership choice counts as Destashed. Earlier Sold and Destashed entries map to Destashed, and Gifted entries map to Gifted. Unknown transfer dates stay blank. Existing notes, sale amounts and currencies stay in the backup. Once transfer date fields exist, the project status takes precedence over the older fields, including when a transfer is reversed.
 
+## Painting queue
+
+A restore keeps the current order and deadlines and appends missing plans using the restored project IDs. Only paintings marked **Received, not started** qualify. An older **Received, not started** entry cannot move a locally started, held, completed, abandoned, gifted or destashed painting back into the queue.
+
 ## Existing-project merge rules
 
 For a project that already exists locally, restore can bring in non-empty metadata from the backup.

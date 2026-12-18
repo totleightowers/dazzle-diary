@@ -1,6 +1,6 @@
-import { activeStash } from './ownership.js';
+import { currentProject } from './ownership.js';
 import { finishDate } from './pace.js';
-export const available = p => p && activeStash(p);
+export const available = p => currentProject(p)?.status === 'received';
 const date = d => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) ? d : '';
 
 export function mergeQueue(list,incoming,ids) {

@@ -453,6 +453,16 @@ const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in',
 
 const projects = async () => (await idb.all('projects')).map(currentProject);
 const getProject = async id => currentProject(await idb.get('projects', id));
+
+// A legacy queue or backup can still reference a painting that is no longer waiting to start.
+function eligibleQueue(ids = [], edit = items => items) {
+  return idb.updateQueue(ids, (items, rows) => {
+    const valid = items.filter(x => available(rows.get(x.id)));
+    return edit(valid.length === items.length ? items : valid, rows);
+  });
+}
+
+const removeFromQueue = id => idb.updateMeta('queue', (items = []) => items.filter(x => x.id !== id));
 const emptyStock = {version:1,revision:0,rows:[]};
 const getTags = async () => await idb.get('meta','tags-v1') || [];
 
@@ -590,6 +600,7 @@ async function startedByWorkingOnIt(projectId) {
   if (!row.date_ordered) row.date_ordered = today;
   row.updated_at = nowIso();
   await idb.put('projects', row);
+  await removeFromQueue(projectId);
 }
 
 /* Hours logged before sessions existed are not thrown away: each becomes one
@@ -1023,13 +1034,26 @@ export async function localApi(path, opts = {}) {
     return { job: job.id };
   }
 
+  // Membership changes must not overwrite a different project's plans.
+  const member = p.match(/^\/queue\/(\d+)$/);
+  if (member && (m === 'PUT' || m === 'DELETE')) {
+    const id = Number(member[1]);
+    return eligibleQueue([id], (items, rows) => {
+      if (m === 'DELETE') return items.filter(entry => entry.id !== id);
+      if (!available(rows.get(id))) throw new Error('Only paintings marked “Received, not started” can be queued.');
+      if (items.some(entry => entry.id === id)) return items;
+      return [...items, { id, earliest: '', deadline: '' }];
+    });
+  }
+
   if (p === '/queue') {
-    const items=await idb.get('meta','queue') || [];
-    if (m==='GET') return items;
-    const ids=new Map((await projects()).filter(r=>available(r) || items.some(x=>x.id===r.id)).map(r=>[r.id,r.id]));
-    const next=mergeQueue([],json().items,ids);
-    await idb.put('meta',next,'queue');
-    return next;
+    if (m === 'GET') return eligibleQueue();
+    const incoming = json().items;
+    const ids = incoming.map(x => x?.id).filter(Number.isInteger);
+    return eligibleQueue(ids, (_, rows) => {
+      const allowed = new Map(ids.filter(id => available(rows.get(id))).map(id => [id, id]));
+      return mergeQueue([], incoming, allowed);
+    });
   }
 
   if (p === '/spares') {
@@ -1202,6 +1226,7 @@ export async function localApi(path, opts = {}) {
       }
       row.updated_at = nowIso();
       await idb.put('projects', row);
+      if (row.status !== wasStatus) await removeFromQueue(id);
       if ('progress' in body || row.progress !== was) await recordProgress(id, was, row.progress, row.drills);
       return withPhotos(row);
     }
@@ -1216,7 +1241,7 @@ export async function localApi(path, opts = {}) {
          on a canvas you deleted are not hours you worked. */
       for (const x of await idb.byIndex('sessions', 'project_id', id)) await idb.del('sessions', x.id);
       for (const x of await idb.byIndex('progress', 'project_id', id)) await idb.del('progress', x.id);
-      await idb.updateMeta('queue',(items=[])=>items.filter(x=>x.id!==id));
+      await removeFromQueue(id);
       await idb.updateMeta('spares',(s=emptyStock)=>({...s,revision:s.revision+1,rows:s.rows
         .filter(r=>r.kind!=='need' || r.project_id!==id)
         .map(r=>r.project_id===id ? {...r,project_id:null} : r)}));
@@ -1364,6 +1389,7 @@ export async function localApi(path, opts = {}) {
     if (!restarted) row.status = 'onHold';       // an open period is what being on hold means
     row.updated_at = nowIso();
     await idb.put('projects', row);
+    if (!restarted) await removeFromQueue(id);
     return withPhotos(row);
   }
 
@@ -1382,6 +1408,7 @@ export async function localApi(path, opts = {}) {
     if (wasOpen && row.status === 'onHold') row.status = row.date_started ? 'started' : 'received';
     row.updated_at = nowIso();
     await idb.put('projects', row);
+    if (wasOpen) await removeFromQueue(id);
     return withPhotos(row);
   }
 
@@ -1550,6 +1577,9 @@ export async function localApi(path, opts = {}) {
             row.tags = [...new Set([...(mine.tags || []), ...row.tags])];
             if (row.tags.length === (mine.tags || []).length) delete row.tags;
           }
+          // A plan from an earlier backup must not rewind work and requeue it.
+          if (available(row) && ['started','onHold','completed','abandoned'].includes(mine.status))
+            delete row.status;
           // A stale backup must not bring a transferred kit back into the stash.
           if (isTransfer(mine.status)) {
             for (const f of ['status','date_destashed','date_gifted','disposition','disposition_on','disposition_note','sale_currency'])
@@ -1589,7 +1619,16 @@ export async function localApi(path, opts = {}) {
       added++;
     }
 
-    if (Array.isArray(data.queue)) await idb.updateMeta('queue',(list=[])=>mergeQueue(list,data.queue,idMap));
+    const plans = Array.isArray(data.queue) ? data.queue : [];
+    const candidates = plans.map(x => idMap.get(x?.id)).filter(Boolean);
+    await eligibleQueue(candidates, (list, rows) => {
+      const allowed = new Map();
+      for (const x of plans) {
+        const id = idMap.get(x?.id);
+        if (available(rows.get(id))) allowed.set(x.id, id);
+      }
+      return mergeQueue(list, plans, allowed);
+    });
     if (Array.isArray(data.spares?.rows))
       await idb.updateMeta('spares',(s=emptyStock)=>mergeStock(s,data.spares.rows,idMap));
 
