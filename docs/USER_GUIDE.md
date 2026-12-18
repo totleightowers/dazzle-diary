@@ -887,3 +887,7 @@ Completed paintings remain part of your history. Disposed kits leave remaining w
 ## Share a catalogue
 
 In Logbook filters choose **Share catalogue**. Select your wishlist, owned or completed paintings, or the current filtered set. Choose a list or gallery and check the fields. The default includes titles, shops, shapes and sizes. Gallery includes personal covers if you set them. Choose a range of up to 40 paintings, preview, then share that file. For longer collections repeat for each range. Each printable HTML file stands alone. A recipient needs an HTML viewer to open it. Optional links open shop listings only when followed.
+
+## Compare sizes
+
+Open Compare sizes from Browse results or a project. Search your logbook and downloaded shop catalogues, select up to four paintings and rotate individual outlines. Areas are relative to the first known size. Unknown dimensions have no outline. Reported size can include margins and may differ from the painted area. All outlines share one proportional scale. Rotation and selection last only for this view.

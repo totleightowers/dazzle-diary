@@ -1,3 +1,4 @@
+import { comparePage } from './compare.js';
 import { exportPage } from './catalogue-export.js';
 import { isOwned, dispositions, disposition } from './core/ownership.js';
 import { showQueue } from './queue.js';
@@ -1954,7 +1955,8 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           <div class="tool-actions"><button class="btn primary" id="save-tags">Save</button>
             <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
         </details>
-        <button class="chip" data-go="#/queue">Painting queue</button>
+        <div class="tool-actions"><button class="chip" data-go="#/queue">Painting queue</button>
+          <button class="chip" data-go="#/compare/${p.id}">Compare sizes</button></div>
         ${estimate && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
           <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
             estimate.hours === 0 ? 'Finished' : num(Math.ceil(estimate.hours * 10) / 10) + ' hours estimated'}</summary>
@@ -3249,6 +3251,9 @@ route(/^#\/picture$/, async () => {
   picturePicker(h,statusOf,shopById);
 });
 
+route(/^#\/compare(?:\/(\d+))?$/, async id=>comparePage($out,
+  topbar('Compare sizes',{back:id?'#/p/'+id:'#/browse',sub:true}),h,Number(id)));
+
 /* ============================================================ #/browse */
 route(/^#\/browse$/, async () => {
   const shops = await api('/shops');
@@ -3385,6 +3390,7 @@ function paintBrowseBody() {
     return;
   }
   body.innerHTML = pull + `
+    <button class="chip" data-go="#/compare">Compare sizes</button>
     <div class="group-body" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));padding:16px 0 0">
       ${B.items.map((c, i) => `
         <button class="card cat-card" style="flex-direction:column" data-act="pickcat" data-i="${i}"${
