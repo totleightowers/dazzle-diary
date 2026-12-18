@@ -1124,14 +1124,6 @@ export async function localApi(path, opts = {}) {
     return withPhotos(await idb.get('projects', id));
   }
 
-  if (p === '/picture-index') {
-    const key = 'picture-v1:';
-    if (m === 'GET') return idb.get('meta',key + url.searchParams.get('file'));
-    const {name,bits,key:digest} = json();
-    await idb.put('meta',{bits,key:digest},key + name);
-    return {ok:true};
-  }
-
   if (p === '/pace' && m === 'GET') {
     const rows = await projects();
     const samples = paceSamples(rows, await idb.all('sessions'), await idb.all('progress'));
