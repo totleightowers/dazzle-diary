@@ -8,8 +8,9 @@ export async function showQueue(root,bar,h,today,refresh,toast) {
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div><div class="scroll pad stack" style="padding-block:16px 32px">
     <div class="panel pad-in"><div class="tool-fields">
     <label>Hours per week<input id="queue-week" type="number" min="0.1" max="168" step="any" value="${h(localStorage.getItem('weekly'))}"></label>
-    <label>Next project<select id="queue-kit">${choices.map(p=>`<option value="${p.id}">${h(p.title)}</option>`).join('')}</select></label></div>
+    <label>Next project<select id="queue-kit" ${choices.length?'':'disabled'}>${choices.map(p=>`<option value="${p.id}">${h(p.title)}</option>`).join('')}</select></label></div>
     <button class="btn primary" id="queue-add" ${choices.length?'':'disabled'}>Add to queue</button>
+    <p>Only “Received, not started” paintings can be queued. Starting one removes it from the queue.</p>
     <p>One kit at a time, rounded up to whole days. Missing pace or budget leaves later dates unknown. Plans don’t count towards challenges.</p></div>
     <div id="queue-rows" class="stack"></div>
   </div></div>`;
@@ -43,7 +44,7 @@ export async function showQueue(root,bar,h,today,refresh,toast) {
           <button class="btn ghost" data-step="-1" ${i?'':'disabled'}>Move up</button>
           <button class="btn ghost" data-step="1" ${i===rows.length-1?'disabled':''}>Move down</button>
           <button class="btn ghost" data-step="0">Remove</button>
-          ${!r.unavailable && ['received','onHold'].includes(r.project.status)?'<button class="btn primary" data-start-kit>Start now</button>':''}
+          ${!r.unavailable?'<button class="btn primary" data-start-kit>Start now</button>':''}
         </div></div>`;
     }).join('')||'<p>Your queue is empty.</p>';
     let dragged=null;

@@ -1969,7 +1969,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
             <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
         </details>
         <div class="tool-actions"><button class="chip" data-go="#/chart/${p.id}">Analyse a chart</button>
-          ${queued || canQueue(p) ? `<button class="chip" id="queue-membership">${queueLabel()}</button>` : ''}
+          ${canQueue(p) ? `<button class="chip" id="queue-membership">${queueLabel()}</button>` : ''}
           <button class="chip" data-go="#/compare/${p.id}">Compare sizes</button></div>
         ${estimate && isOwned(p) && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
           <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
@@ -2180,8 +2180,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       const items = await api('/queue/' + p.id, { method: queued ? 'DELETE' : 'PUT' });
       queued = items.some(entry => entry.id === p.id);
       // Leave any unsaved notes, tags and section edits on screen.
-      if (!queued && !canQueue(p)) membership.remove();
-      else membership.textContent = queueLabel();
+      membership.textContent = queueLabel();
       toast(queued ? 'Added to queue' : 'Removed from queue');
     } catch (e) { toast(e.message); }
     finally { membership.disabled = false; }
