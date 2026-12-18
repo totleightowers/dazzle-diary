@@ -453,6 +453,16 @@ const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in',
 
 const projects = async () => (await idb.all('projects')).map(currentProject);
 const getProject = async id => currentProject(await idb.get('projects', id));
+
+// A legacy queue or backup can still reference a painting that has left the stash.
+function ownedQueue(ids = [], edit = items => items) {
+  return idb.updateQueue(ids, (items, rows) => {
+    const owned = items.filter(x => rows.get(x.id) && isOwned(rows.get(x.id)));
+    return edit(owned.length === items.length ? items : owned, rows);
+  });
+}
+
+const removeFromQueue = id => idb.updateMeta('queue', (items = []) => items.filter(x => x.id !== id));
 const emptyStock = {version:1,revision:0,rows:[]};
 const getTags = async () => await idb.get('meta','tags-v1') || [];
 
@@ -1023,13 +1033,27 @@ export async function localApi(path, opts = {}) {
     return { job: job.id };
   }
 
+  // Membership changes must not overwrite a different project's plans.
+  const member = p.match(/^\/queue\/(\d+)$/);
+  if (member && (m === 'PUT' || m === 'DELETE')) {
+    const id = Number(member[1]);
+    return ownedQueue([id], (items, rows) => {
+      if (m === 'DELETE') return items.filter(entry => entry.id !== id);
+      if (!available(rows.get(id))) throw new Error('Only unfinished kits in your stash can be queued.');
+      if (items.some(entry => entry.id === id)) return items;
+      return [...items, { id, earliest: '', deadline: '' }];
+    });
+  }
+
   if (p === '/queue') {
-    const items=await idb.get('meta','queue') || [];
-    if (m==='GET') return items;
-    const ids=new Map((await projects()).filter(r=>available(r) || items.some(x=>x.id===r.id)).map(r=>[r.id,r.id]));
-    const next=mergeQueue([],json().items,ids);
-    await idb.put('meta',next,'queue');
-    return next;
+    if (m === 'GET') return ownedQueue();
+    const incoming = json().items;
+    const ids = incoming.map(x => x?.id).filter(Number.isInteger);
+    return ownedQueue(ids, (items, rows) => {
+      const allowed = new Map(items.map(x => [x.id, x.id]));
+      for (const id of ids) if (available(rows.get(id))) allowed.set(id, id);
+      return mergeQueue([], incoming, allowed);
+    });
   }
 
   if (p === '/spares') {
@@ -1150,6 +1174,7 @@ export async function localApi(path, opts = {}) {
         throw new Error('Switch to percentage tracking first.');
       }
       const wasStatus = row.status;
+      const wasOwned = isOwned(row);
       if (!body.status && body.sold_price != null && body.sold_price !== '' && row.status !== 'wishlist')
         body.status = 'destashed';
       if (body.status && body.status !== wasStatus) {
@@ -1202,6 +1227,7 @@ export async function localApi(path, opts = {}) {
       }
       row.updated_at = nowIso();
       await idb.put('projects', row);
+      if (!wasOwned || !isOwned(row)) await removeFromQueue(id);
       if ('progress' in body || row.progress !== was) await recordProgress(id, was, row.progress, row.drills);
       return withPhotos(row);
     }
@@ -1216,7 +1242,7 @@ export async function localApi(path, opts = {}) {
          on a canvas you deleted are not hours you worked. */
       for (const x of await idb.byIndex('sessions', 'project_id', id)) await idb.del('sessions', x.id);
       for (const x of await idb.byIndex('progress', 'project_id', id)) await idb.del('progress', x.id);
-      await idb.updateMeta('queue',(items=[])=>items.filter(x=>x.id!==id));
+      await removeFromQueue(id);
       await idb.updateMeta('spares',(s=emptyStock)=>({...s,revision:s.revision+1,rows:s.rows
         .filter(r=>r.kind!=='need' || r.project_id!==id)
         .map(r=>r.project_id===id ? {...r,project_id:null} : r)}));
@@ -1589,7 +1615,16 @@ export async function localApi(path, opts = {}) {
       added++;
     }
 
-    if (Array.isArray(data.queue)) await idb.updateMeta('queue',(list=[])=>mergeQueue(list,data.queue,idMap));
+    const plans = Array.isArray(data.queue) ? data.queue : [];
+    const candidates = plans.map(x => idMap.get(x?.id)).filter(Boolean);
+    await ownedQueue(candidates, (list, rows) => {
+      const allowed = new Map();
+      for (const x of plans) {
+        const id = idMap.get(x?.id);
+        if (rows.get(id) && isOwned(rows.get(id))) allowed.set(x.id, id);
+      }
+      return mergeQueue(list, plans, allowed);
+    });
     if (Array.isArray(data.spares?.rows))
       await idb.updateMeta('spares',(s=emptyStock)=>mergeStock(s,data.spares.rows,idMap));
 
