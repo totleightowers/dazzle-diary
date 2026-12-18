@@ -898,8 +898,10 @@ In Logbook filters choose **Share catalogue**. Select your wishlist, owned or co
 
 Open Compare sizes from Browse results or a project. Search your logbook and downloaded shop catalogues, select up to four paintings and rotate individual outlines. Areas are relative to the first known size. Unknown dimensions have no outline. Reported size can include margins and may differ from the painted area. All outlines share one proportional scale. Rotation and selection last only for this view.
 
-## Chart experiment
+## Confetti preview
 
-Choose **Analyse a chart** on a project. Paste permissioned labels separated by spaces and line breaks, up to 100,000 cells. A dot means blank and a question mark means unknown. Correct any labels and recalculate. Leaving discards the chart and results. No chart, photo or labels are uploaded. This experiment accepts text only.
+Open **Confetti preview** on a painting with full-size shop pictures saved on this device. The app looks through them for a regular drill grid. Check the picture and choose a different one if your kit has several versions. A shop’s original artwork may have no visible drills, even at full size.
 
-The whole chart includes neighbouring pairs across section boundaries. Each individual section counts only its own pairs, so section totals may differ from whole-chart results. Blank sections are masked. A high switching fraction suggests more colour changes. Colour variety and the fraction in small connected patches describe different aspects of the pattern. Sparse samples can be misleading. See [Chart metrics](CHART_METRICS.md).
+Use the map to pick a busier patch or a calmer one. The numbers estimate how often adjacent drills look different, as percentages. Higher numbers and darker colours mean more changes. The map follows your saved sections or shows eight rows and eight columns. A dash means there are no neighbours to compare. Keep the picture and your section layout in the same orientation.
+
+Everything runs locally. The preview skips personal covers, progress photos, thumbnails and missing files. Similar shades can look identical and sparkle can make a colour look different. The preview leaves your progress and finish estimates alone. See [how the estimate works](CHART_METRICS.md).

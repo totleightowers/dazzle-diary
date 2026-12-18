@@ -1,36 +1,90 @@
-import {analyse} from './core/confetti.js';
+import { renderPictures, profile, detectGrid, drillColours, confettiMap } from './core/render-grid.js';
 
-const pct=n=>n==null?'unavailable':(100*n).toFixed(1)+'%';
-function summary(r) {
-  if (!r.n) return `Unavailable · ${r.unknown} unknown · ${r.blank} blank`;
-  return `${r.unknown?'Partial · ':''}${r.n} labelled · ${r.unknown} unknown · ${r.blank} blank · ${pct(r.coverage)} coverage
-    <br>${r.changes}/${r.edges} different neighbours · ${pct(r.switches)}
-    <br>${r.entropy.toFixed(2)} bits · ${pct(r.small)} in small regions`;
+export const fullPictures = project =>
+  renderPictures(project, path => window.LogbookNative?.exists?.(path));
+
+function measure(image, grid) {
+  const w=image.naturalWidth, h=image.naturalHeight;
+  if (!w || !h || Math.max(w,h)>16384) return null;
+  const canvas=document.createElement('canvas');
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  function read(width,height) {
+    canvas.width=width;
+    canvas.height=height;
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(image,0,0,width,height);
+    return ctx.getImageData(0,0,width,height).data;
+  }
+  try {
+    const x=profile(read(w,79),w,79,false);
+    const y=profile(read(79,h),79,h,true);
+    const size=detectGrid(x,y);
+    if (!size) return null;
+    const {cols,rows}=size;
+    const colours=drillColours(read(cols*3,rows*3),cols,rows);
+    const map=confettiMap(colours,cols,rows,grid);
+    return map.pairs ? {map,cols,rows} : null;
+  } finally {
+    canvas.width=canvas.height=0;
+  }
 }
 
-export function chartPage(root,bar,grid) {
+function showMap(out,{map,cols,rows},saved) {
+  const pct=r=>Math.round(100*r.changes/r.pairs);
+  const tracks=spans=>spans.map(n=>`minmax(32px,${n}fr)`).join(' ');
+  const coord=i=>`Row ${1+Math.floor(i/map.cols)}, column ${1+i%map.cols}`;
+  let busiest=-1;
+  const cells=map.sections.map((r,i)=>{
+    if (!r.pairs) return `<span aria-label="${coord(i)}, unavailable">–</span>`;
+    if (busiest<0 || pct(r)>pct(map.sections[busiest])) busiest=i;
+    const n=pct(r);
+    const level=n<10?0:n<20?1:n<35?2:n<50?3:4;
+    return `<span data-level="${level}" aria-label="${coord(i)}, ${n}%">${n}</span>`;
+  }).join('');
+  out.innerHTML=`<h3>About ${pct(map)}% of neighbours look different</h3>
+    <p>Estimated from a ${cols} × ${rows} drill grid. Check that the picture matches your kit.</p>
+    ${busiest<0?'':`<p>${saved?'Your saved sections, in canvas order':'An 8 × 8 preview, in picture order'}. Higher numbers mean more visible colour changes (%). A dash means no comparison.</p>
+      <div class="confetti-scroll"><div class="confetti-map" style="grid-template-columns:${tracks(map.widths)};grid-template-rows:${tracks(map.heights)};aspect-ratio:${cols}/${rows}">${cells}</div></div>
+      ${pct(map.sections[busiest])>0?`<p>${coord(busiest)} is among the busiest at ${pct(map.sections[busiest])}%.</p>`:''}`}
+    <p>Similar colours can blend together and sparkle can add contrast. This is a visual guide. It doesn’t change your progress or predicted finish.</p>`;
+}
+
+export function chartPage(root,bar,project) {
+  const files=fullPictures(project);
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div>
     <div class="scroll pad stack" style="padding-block:16px 32px">
-      <h2>Colour changes</h2>
-      <p>Experiment with a chart you have permission to use. Paste one label per drill, separated by spaces, one row per line.
-        Use . for blanks and ? for unknowns. Edit and analyse again to correct errors. Input stays on this page.</p>
-      <label>Symbol chart<textarea id="symbols" class="fld" rows="6" maxlength="524288" placeholder="A A B B&#10;A ? B ."></textarea></label>
-      <button class="btn primary" id="analyse">Analyse locally</button>
-      <p>Coverage counts known labels among nonblank cells. A higher share of unlike horizontal or vertical neighbours suggests more colour switching. Entropy measures colour variety in bits. Small regions contain at most three connected matching cells, ignoring diagonals. Blank and unknown cells are skipped. These measures don’t predict time or drill density.</p>
-      <p>${grid?'Use the same orientation as the saved sections. Chart cell centres determine section membership. Blank sections are excluded.':'Set up section tracking to compare sections.'}</p>
-      <div class="stack" id="chart-result" aria-live="polite"></div>
+      ${files.length?`<p>Look for areas with lots of colour changes. Only full-size shop pictures saved on this device are checked.</p>
+        ${files.length>1?`<label class="tool-fields">Shop picture<select id="render-choice">
+          ${files.map((_,i)=>`<option value="${i}">Picture ${i+1} of ${files.length}</option>`).join('')}
+        </select></label>`:''}
+        <img id="render-preview" alt="Selected shop picture" style="width:100%;height:160px;object-fit:contain;flex:none">
+        <div id="chart-result" class="panel pad-in" aria-live="polite"></div>`:
+      '<p>A full-size shop picture saved on this device is needed for a preview.</p>'}
     </div></div>`;
+  if (!files.length) return;
+  const image=document.getElementById('render-preview');
+  const choice=document.getElementById('render-choice');
   const out=document.getElementById('chart-result');
-  document.getElementById('analyse').onclick=()=>{
-    try {
-      const result=analyse(document.getElementById('symbols').value,grid);
-      if (!result) {out.textContent='Unavailable. Enter a chart first.';return;}
-      const {total,sections,cols}=result;
-      out.innerHTML=`<div class="panel pad-in"><h3>Whole chart</h3><p>${summary(total)}</p></div>`+
-        (grid?sections.map((r,i)=>`<div class="panel pad-in">
-          <h3>Row ${1+Math.floor(i/cols)} · column ${1+i%cols}</h3>
-          <p>${summary(r)}</p>${r.switches==null?'':`<progress aria-label="Different neighbours" max="1" value="${r.switches}"></progress>`}
-        </div>`).join(''):'');
-    } catch(e) {out.textContent=e.message;}
-  };
+  let revision=0;
+  async function check(start,automatic=false) {
+    const token=++revision;
+    for (let i=start; i<files.length; i++) {
+      if (choice) choice.value=String(i);
+      out.textContent=`Checking picture ${i+1} of ${files.length}…`;
+      image.src='/covers/'+encodeURIComponent(files[i]);
+      try {
+        await image.decode();
+        if (token!==revision || !image.isConnected) return;
+        const result=measure(image,project.grid);
+        if (result) return showMap(out,result,!!project.grid);
+        out.textContent='No clear drill grid in this picture. A full render with visible drills is needed.';
+      } catch {
+        if (token!==revision || !image.isConnected) return;
+        out.textContent='Couldn’t read this picture. Check the saved shop pictures in Settings.';
+      }
+      if (!automatic) return;
+    }
+  }
+  if (choice) choice.onchange=()=>check(Number(choice.value));
+  check(0,true);
 }
