@@ -770,6 +770,7 @@ select.fld {
   .screen.reading > .scroll > * {
     width: 100%; max-width: min(1080px, 100%); margin-left: auto; margin-right: auto;
   }
+  .screen.reading > .scroll.pad > :is(p,h2,h3) { width: auto; align-self: stretch; }
   .screen.reading > .scroll > .hero { max-width: none; }
 
   .grid-view .card .thumb { height: 160px; }
@@ -1152,3 +1153,11 @@ select.fld {
 .confetti-map [data-level="2"] { background:#eb9877; color:#36132f; }
 .confetti-map [data-level="3"] { background:#a44259; color:white; }
 .confetti-map [data-level="4"] { background:#502044; color:white; }
+
+.results-share {
+  display: grid; min-height: 44px; min-width: 0; align-content: center;
+  font-size: 12px; line-height: 1.2; color: var(--ink-mid);
+}
+.results-share span:last-child { text-decoration: underline; text-underline-offset: 2px; font-weight: 700; }
+#corrections > .stack { margin-top: 14px; }
+#sale-form { padding-block: 10px; }

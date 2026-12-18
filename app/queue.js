@@ -5,16 +5,20 @@ import {applyStatus} from './core/status.js';
 export async function showQueue(root,bar,h,today,refresh,toast) {
   const [list,projects,estimates,challenges]=await Promise.all(['/queue','/projects','/pace','/challenges'].map(path=>api(path)));
   const choices=projects.filter(p=>available(p) && !list.some(x=>x.id===p.id));
+  const start=localStorage.getItem('queue-start') || today;
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div><div class="scroll pad stack" style="padding-block:16px 32px">
     <div class="panel pad-in"><div class="tool-fields">
+    <label>Queue starts<input id="queue-start" type="date" min="${today}" value="${h(start>today?start:today)}"></label>
     <label>Hours per week<input id="queue-week" type="number" min="0.1" max="168" step="any" value="${h(localStorage.getItem('weekly'))}"></label>
     <label>Next project<select id="queue-kit" ${choices.length?'':'disabled'}>${choices.map(p=>`<option value="${p.id}">${h(p.title)}</option>`).join('')}</select></label></div>
     <button class="btn primary" id="queue-add" ${choices.length?'':'disabled'}>Add to queue</button>
     <p>Only “Received, not started” paintings can be queued. Starting one removes it from the queue.</p>
-    <p>One kit at a time, rounded up to whole days. Missing pace or budget leaves later dates unknown. Plans don’t count towards challenges.</p></div>
+    <p>Set the start date after any work already in progress. The forecast schedules queued paintings only, one at a time in whole days.</p>
+    <p>Hours per week also updates Work left. The stash forecast uses past calendar months. Missing pace or hours leaves finish dates unknown.</p></div>
     <div id="queue-rows" class="stack"></div>
   </div></div>`;
   const week=document.getElementById('queue-week'), box=document.getElementById('queue-rows');
+  const from=document.getElementById('queue-start');
   let busy=false;
   async function write(items) {
     if (busy) return;
@@ -31,7 +35,7 @@ export async function showQueue(root,bar,h,today,refresh,toast) {
     write(changed);
   };
   function paint() {
-    const rows=schedule(list,projects,estimates,+week.value,today);
+    const rows=schedule(list,projects,estimates,+week.value,from.value>today?from.value:today);
     box.innerHTML=rows.map((r,i)=>{
       const targets=challenges.filter(c=>c.sections.eligible.includes(r.id) || c.sections.going.includes(r.id));
       return `<div class="panel pad-in" data-place="${i}" draggable="true">
@@ -67,6 +71,11 @@ export async function showQueue(root,bar,h,today,refresh,toast) {
     }
   }
   document.getElementById('queue-add').onclick=()=>write([...list,{id:+document.getElementById('queue-kit').value}]);
+  from.onchange=()=>{
+    if (!from.value || from.value<today) from.value=today;
+    localStorage.setItem('queue-start',from.value);
+    paint();
+  };
   week.oninput=()=>{localStorage.setItem('weekly',+week.value>0 && +week.value<=168?week.value:'');paint();};
   paint();
 }

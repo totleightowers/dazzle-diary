@@ -389,7 +389,7 @@ The project page shows:
 - Tax
 - Total
 
-Expand **Correct the cost** to update those values and the project currency without entering Details.
+Expand **Add cost** or **Correct the cost** to update those values and the project currency without entering Details.
 
 Dates are changed by tapping them. Each row in the Timeline is itself the
 control: tap **Ordered**, **Received**, **Started** or **Completed**, pick a date
@@ -411,7 +411,9 @@ Existing non-standard currency values are preserved by the Details form rather t
 
 ## Project details
 
-Tap **Details** over the project artwork when you need deeper correction.
+Change rating, notes and costs on the painting. Notes and the progress slider save automatically. Use the Save buttons for costs, sales, tags, storage, drill lists and section edits. Dazzle asks before discarding these edits when you leave.
+
+Tap **Details** over the project artwork for kit information. Expand **Correct status, dates or progress** to correct the history in one save.
 
 Use Details for things such as:
 
@@ -867,7 +869,7 @@ Open **Work left** on a project. Dazzle divides positive drill changes by total 
 
 ## Tags and storage
 
-Open **Tags and storage** on a project. Manage tags to create, rename or delete a tag across the logbook. Return to the project, tick the tags you want, enter an optional location and save. Search by typing a tag or location, use Filters for exact matches, or choose them in a challenge. Removing a tag detaches it from all kits. A rule referring to a removed tag needs a new choice.
+Open **Tags and storage** on a project. Tick existing tags or type a new one, enter an optional location and save. Manage tags lets you rename or delete tags across the logbook. Search by typing a tag or location, use Filters for exact matches, or choose them in a challenge. Removing a tag detaches it from all kits. A rule referring to a removed tag needs a new choice.
 
 CSV lists tag names and location. Backups include definitions and assignments. Restore matches names ignoring case and extra spaces, remaps conflicting IDs, combines assignments and keeps existing locations.
 
@@ -895,17 +897,17 @@ Pause and resume the timer from the project. Breaks stay excluded when you leave
 
 Only paintings marked **Received, not started** can join the queue. On a painting, choose **Add to queue** to put it last, or **Remove from queue** to take it out. These actions keep you on the painting and leave other plans alone.
 
-To manage all your plans, open **Queue** beside Stash and Challenges in My Logbook. Move paintings with the buttons or drag them, then set optional start and finish dates. A weekly budget is shared with Work left on this device. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown.
+To manage all your plans, open **Queue** beside Stash and Challenges in My Logbook. Move paintings with the buttons or drag them, then set optional start and finish dates. Set **Queue starts** after any painting already in progress. The schedule only includes queued kits. Changing hours per week here also changes Work left on this device. The stash forecast uses past calendar months. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown.
 
 Changing the status removes the painting from the queue. **Start now** marks it Started and removes its plan, as does logging the first session. Removing a plan by hand leaves the status alone. Returning to **Received, not started** lets you add the painting again. Challenge dates and results still follow actual activity. Restoring a backup appends missing plans in order, skipping paintings with any other status.
 
 ## Share a catalogue
 
-In Logbook filters choose **Share catalogue**. Select your wishlist, owned or completed paintings, or the current filtered set. Choose a list or gallery and check the fields. The default includes titles, shops, shapes and sizes. Gallery includes personal covers if you set them. Choose a range of up to 40 paintings, preview, then share that file. For longer collections repeat for each range. Each printable HTML file stands alone. A recipient needs an HTML viewer to open it. Optional links open shop listings only when followed.
+Choose **Share catalogue** beside the number of results in My Logbook. Active filters preselect your current results. Select your wishlist, owned or completed paintings, or the current filtered set. Choose a list or gallery and check the fields. The default includes titles, shops, shapes and sizes. Gallery includes personal covers if you set them. Choose a range of up to 40 paintings, preview, then share that file. For longer collections repeat for each range. Each printable HTML file stands alone. A recipient needs an HTML viewer to open it. Optional links open shop listings only when followed.
 
 ## Compare sizes
 
-Open Compare sizes from Browse results or a project. Search your logbook and downloaded shop catalogues, select up to four paintings and rotate individual outlines. Areas are relative to the first known size. Unknown dimensions have no outline. Reported size can include margins and may differ from the painted area. All outlines share one proportional scale. Rotation and selection last only for this view.
+Open Compare sizes from Browse results or a project. Search your logbook and downloaded shop catalogues, select up to four paintings and rotate individual outlines. Areas are relative to the first known size. Unknown dimensions have no outline. Reported size can include margins and may differ from the painted area. All outlines share one proportional scale. A selected painting leaves the search results until you remove it from the comparison. Other variants remain available. Rotation and selection last only for this view.
 
 ## Confetti preview
 

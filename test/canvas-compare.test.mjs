@@ -21,3 +21,12 @@ for(const width of [360,1028]) test('comparison is transient at '+width,async()=
   assert.match(m.text(),/rotated/);
   assert.equal((await m.api('/projects/'+p.id)).width_in,1);
 });
+test('comparison excludes the selected painting and keeps other shapes available',async()=>{
+  const m=await mount();
+  const a=await m.seed({title:'Winter',shape:'Square',status:'received'});
+  await m.seed({title:'Winter',shape:'Round',status:'received'});
+  await m.go('#/compare/'+a.id);
+  const choices=m.find('#size-options').textContent;
+  assert.match(choices,/Winter · Round/);
+  assert.doesNotMatch(choices,/Winter · Square/);
+});

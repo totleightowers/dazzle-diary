@@ -1191,6 +1191,13 @@ export async function localApi(path, opts = {}) {
         throw new Error('Switch to percentage tracking first.');
       }
       const wasStatus = row.status;
+      if (body.status && body.status!==wasStatus && Number(body.progress ?? row.progress)>0) {
+        if (body.status==='received' && was>0)
+          throw new Error('This painting has progress. Reset it to 0% before choosing Received, not started.');
+        if (was>=100 && Number(body.progress ?? row.progress)>=100 &&
+            ['started','onHold','wishlist','notReceived'].includes(body.status))
+          throw new Error('This painting is at 100%. Lower its progress first to reopen it.');
+      }
       if (!body.status && body.sold_price != null && body.sold_price !== '' && row.status !== 'wishlist')
         body.status = 'destashed';
       if (body.status && body.status !== wasStatus) {
