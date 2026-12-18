@@ -1,3 +1,4 @@
+import { picturePicker } from './pictures.js';
 import { finishDate } from './core/pace.js';
 import { wireSections } from './sections.js';
 import { api, isStandalone } from './api.js';
@@ -3109,6 +3110,19 @@ function paintChooserList(items, fromSearch) {
     : `<p style="font-size:13px;color:var(--ink-mute)">Nothing found.</p>`;
 }
 
+route(/^#\/picture$/, async () => {
+  $out.innerHTML = `<div class="screen reading">
+    <div class="topbar">${topbar('Check a picture',{back:'#/browse',sub:true})}</div>
+    <div class="scroll pad stack">
+      <p>Compare a picture with your logbook and wishlist on this device. The selected file is discarded after comparison. Crops and rotations can hide matches.</p>
+      <label>Screenshot edges <select id="picture-trim"><option value="0">Keep all</option>
+        <option value="0.1">Trim 10% top and bottom</option><option value="0.2">Trim 20% top and bottom</option></select></label>
+      <input id="picture-file" type="file" accept="image/*" aria-label="Picture to compare">
+      <div id="picture-result" aria-live="polite"></div>
+    </div></div>`;
+  picturePicker(h,statusOf,shopById);
+});
+
 /* ============================================================ #/browse */
 route(/^#\/browse$/, async () => {
   const shops = await api('/shops');
@@ -3161,6 +3175,7 @@ function paintBrowse(shops) {
         <button class="chip" data-act="bfilters" aria-pressed="${B.open || browseActive() > 0}" style="flex:0 0 auto">
           ${svg('filter', 15)}<span>Filters</span>${browseActive() ? `<span class="n tnum">${browseActive()}</span>` : ''}
         </button>
+        <button class="chip" data-go="#/picture">Check a picture</button>
         <span style="font-size:12px;color:var(--ink-mute);margin-left:auto" id="browsecount"></span>
       </div>
       ${B.open ? browseFilters() : ''}
