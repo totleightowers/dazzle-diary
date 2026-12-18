@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { makeGrid, geometry, gridProgress } from './core/progress-grid.js';
 
-export function wireSections(p, render, toast, drafts={}) {
+export function wireSections(p, render, toast, drafts={}, flush=()=>true) {
   const box = document.getElementById('sections');
   if (!box) return;
   const get = id => document.getElementById(id);
@@ -9,7 +9,7 @@ export function wireSections(p, render, toast, drafts={}) {
   let grid = drafts.sections?.grid ?? p.grid, undo = drafts.sections?.undo || [], busy = false;
   const cancel=()=>{ delete drafts.sections; render(); };
   async function save(change) {
-    if (busy) return;
+    if (busy || !await flush()) return;
     const value=change.grid ? gridProgress(change.grid) : change.progress;
     if (p.status==='completed' && value<100 && value!==p.progress) {
       if (!confirm('Reopen this painting as Started and clear its completion date?')) return;
@@ -34,11 +34,22 @@ export function wireSections(p, render, toast, drafts={}) {
       ${input('gx','Section width',10)}${input('gy','Section height',10)}</div>
       <label><input type="checkbox" id="rows-only"> Full-width rows</label>
       <div class="tool-actions">${button('preview-grid','Preview sections')}${button('cancel-grid','Cancel')}</div>`;
+    const keys=['gw','gh','gx','gy','units'];
+    const remember=()=>{
+      drafts.sections={setup:keys.map(id=>get(id).value),rows:get('rows-only').checked};
+    };
+    if (drafts.sections?.setup) {
+      keys.forEach((id,i)=>get(id).value=drafts.sections.setup[i]);
+      get('rows-only').checked=drafts.sections.rows;
+    }
+    for (const id of keys) get(id).oninput=remember;
+    get('rows-only').onchange=remember;
     get('units').onchange = () => {
       for (const id of ['gw','gh','gx','gy']) {
         const field = get(id);
         if (field.value) field.value = +(field.value * (get('units').value === 'in' ? 1/2.54 : 2.54)).toFixed(6);
       }
+      remember();
     };
     get('cancel-grid').onclick = cancel;
     get('preview-grid').onclick = () => {
@@ -112,7 +123,8 @@ export function wireSections(p, render, toast, drafts={}) {
     };
     paint();
   }
-  if (grid) draw();
+  if (drafts.sections?.setup) setup();
+  else if (grid) draw();
   else {
     box.innerHTML = button('track-grid','Track by sections');
     get('track-grid').onclick = setup;

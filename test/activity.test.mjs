@@ -64,3 +64,46 @@ test('a slider finish updates the screen and a correction reopens only with cons
   assert.equal(saved.status,'started');
   assert.equal(saved.date_completed,null);
 });
+
+test('saving Details keeps the everyday fields and flushes pending progress and notes',async()=>{
+  const m=await mount();
+  const kit=await m.seed({title:'Busy',status:'received',price:15,currency:'CAD',rating:4});
+  const path='#/p/'+kit.id;
+  await m.go(path);
+  const notes=m.find('#notes'), slider=m.find('#pct');
+  notes.value='Before leaving'; notes.oninput();
+  slider.value='31'; slider.oninput({target:slider});
+  await m.go(path+'/edit');
+  assert.ok(m.find('#corrections'));
+  for (const id of ['notes','rating','price']) assert.equal(m.find('#'+id),null);
+  m.find('#title').value='Busy again';
+  await m.tap('[data-act="save"]');
+  const saved=await m.api('/projects/'+kit.id);
+  assert.deepEqual([saved.title,saved.notes,saved.progress,saved.status,saved.rating,saved.price,saved.currency],
+    ['Busy again','Before leaving',31,'started',4,15,'CAD']);
+});
+
+test('a new tag and location survive a rating change and can be assigned together',async()=>{
+  const m=await mount();
+  const kit=await m.seed({title:'Shelf test',status:'received'});
+  await m.go('#/p/'+kit.id);
+  m.find('#assign-tag').value='Night sky';
+  m.find('#storage').value='Shelf 1';
+  m.find('#storage').oninput();
+  await m.tap('[data-act="setrating"][data-k="3"]');
+  await m.tap('#save-tags');
+  const saved=await m.api('/projects/'+kit.id);
+  assert.equal(saved.location,'Shelf 1');
+  const tag=(await m.api('/tags')).find(t=>t.name==='Night sky');
+  assert.deepEqual(saved.tags,[tag.id]);
+});
+
+test('manual status changes cannot queue partial work or silently complete a reopened kit', async()=>{
+  const m=await mount();
+  const kit=await m.seed({title:'Correction',status:'started',progress:40});
+  const patch=body=>m.api('/projects/'+kit.id,{method:'PATCH',body});
+  await assert.rejects(patch({status:'received'}),/0%/);
+  await patch({progress:100});
+  await assert.rejects(patch({status:'started'}),/100%/);
+  assert.equal((await patch({progress:0,status:'received'})).status,'received');
+});

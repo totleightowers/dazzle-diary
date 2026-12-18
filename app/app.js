@@ -9,7 +9,7 @@ import { elapsed } from './core/timer.js';
 import { showRecap } from './recap.js';
 import { readLegend, legendText } from './core/legend.js';
 import { inventory } from './spares.js';
-import { assigned } from './core/tags.js';
+import { assigned, tagKey } from './core/tags.js';
 import { finishDate } from './core/pace.js';
 import { wireSections } from './sections.js';
 import { api, isStandalone } from './api.js';
@@ -582,8 +582,16 @@ const forgetScroll = (hash) => scrollMem.delete(hash);
 // Keep in-progress edits through a rating, timer action or a change of pane
 // layout. Only navigation away from the editor may discard these drafts.
 let draftRoute='', drafts={};
+// Flush both automatic fields in one patch before replacing the screen.
+let flushPainting=null;
 async function render() {
   const hash = location.hash || '#/';
+  if (flushPainting && !await flushPainting()) {
+    if (hash!==draftRoute) location.hash=draftRoute;
+    return;
+  }
+  if (hash!==(location.hash || '#/')) return;
+  flushPainting=null;
   rememberScroll();
   if (draftRoute!==hash) {
     if (Object.keys(drafts).length && !confirm('Discard your unsaved edits on this page?')) {
@@ -1027,7 +1035,6 @@ function logbookFilters() {
       ? shops.map((sh) => chip('lbshop', sh.id, sh.name, f.shop === sh.id, sh.id)).join('') : '')}
     ${row('Tag', S.tags.map(t=>chip('lbtags',h(t.id),t.name,f.tags===t.id)).join(''))}
     ${row('Location', [...new Set(S.projects.map(p=>p.location).filter(Boolean))].map(x=>chip('lblocation',h(x),x,f.location===x)).join(''))}
-    <button class="chip" data-go="#/catalogue-export">Share catalogue</button>
     <button class="chip" data-go="#/tags">Manage tags</button>
     ${row('Drill shape', ['Round', 'Square'].map((sh) => chip('lbshape', sh, sh, f.shape === sh)).join(''))}
     ${row('Canvas size (longest edge)', SIZE_BUCKETS.map((b) => chip('lbsize', b.k, b.label, f.size === b.k)).join(''))}
@@ -1162,8 +1169,10 @@ function paintLogbook() {
         <button class="chip" data-act="lbfilters" aria-pressed="${S.lb.open || lbActive() > 0}" style="flex:0 0 auto">
           ${svg('filter', 15)}<span>Filters</span>${lbActive() ? `<span class="n tnum">${lbActive()}</span>` : ''}
         </button>
-        <span id="lbcount" style="margin:0 auto 0 4px;font-size:13px;font-weight:600;color:var(--ink-mid)">
+        <button class="results-share" data-go="#/catalogue-export" aria-label="Share catalogue">
+          <span id="lbcount">
           ${shown} project${shown === 1 ? '' : 's'}</span>
+          <span>Share catalogue</span></button>
         <div class="seg tight compact">
           <button data-act="view" data-k="grid" aria-pressed="${S.view === 'grid'}" aria-label="Grid view">${svg('grid', 16)}</button>
           <button data-act="view" data-k="list" aria-pressed="${S.view === 'list'}" aria-label="List view">${svg('list', 16)}</button>
@@ -1980,7 +1989,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
               </div></div><button class="chip" data-act="discardtimer">Discard session</button>`:''}
           </div>`;
         })()}
-        ${p.status === 'started' || p.progress || p.grid ? `
+        ${canTime(p.status) || p.progress || p.grid ? `
         <div class="panel" style="padding:18px">
           <div style="display:flex;align-items:baseline;justify-content:space-between">
             <span style="font-family:var(--serif);font-size:40px;font-weight:600;line-height:1" class="tnum" id="pctv">${p.progress || 0}%</span>
@@ -1993,10 +2002,16 @@ route(/^#\/p\/(\d+)$/, async (id) => {
         </div>` : ''}
         ${canTime(p.status) || p.grid ? '<div id="sections" class="panel pad-in"></div>' : ''}
 
+        <div>
+          <label class="label" for="notes">Notes · <span id="note-state" aria-live="polite">saved automatically</span></label>
+          <textarea class="fld" id="notes" placeholder="Colour matches, missing drills, where you got to…">${h(p.notes || '')}</textarea>
+        </div>
+
         <details class="panel pad-in">
           <summary>Tags and storage · ${h([...assigned(p,tags).map(t=>t.name),p.location].filter(Boolean).join(' · ') || 'Edit')}</summary>
           <div class="tool-actions">${tags.map(t=>`<label><input type="checkbox" data-tag="${h(t.id)}"
             ${p.tags?.includes(t.id)?'checked':''}> ${h(t.name)}</label>`).join('')}</div>
+          <label>New tag<input class="fld" id="assign-tag" maxlength="60" placeholder="Create and assign on Save"></label>
           <label>Storage location<input class="fld" id="storage" value="${h(p.location)}" maxlength="120"></label>
           <div class="tool-actions"><button class="btn primary" id="save-tags">Save</button>
             <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
@@ -2012,7 +2027,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           ${estimate.reason ? `<p>${h(estimate.reason)}</p>` : ''}
           ${estimate.rate ? `<p>${h(estimate.source)} · ${estimate.days} timed days · ${num(estimate.minutes)} min ·
             ${num(Math.round(estimate.rate))} drills/hour${estimate.sampleEstimated ? ' (includes estimates)' : ''}</p>
-            <label class="tool-fields">Hours per week<input id="weekly" type="number" min="0.1" max="168" step="any" inputmode="decimal"></label>
+            <label class="tool-fields">Hours per week · also updates Queue<input id="weekly" type="number" min="0.1" max="168" step="any" inputmode="decimal"></label>
             <p id="scenario" aria-live="polite">Enter a weekly budget for a possible finish date.</p>` : ''}
         </details>` : ''}
         <div class="panel pad-in">${spec.map(([k, v]) =>
@@ -2114,7 +2129,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
 
         <div>
           <h3 class="label">Cost</h3>
-          <div class="panel pad-in">
+          <div class="panel pad-in" ${costs.length?'':'hidden'}>
             ${costs.length ? costs.map(([k, v]) => {
               const src = k === 'Price' && p.price_source ? PRICE_SOURCE[p.price_source] : null;
               return `<div class="row"><span class="k">${h(k)}${
@@ -2122,11 +2137,10 @@ route(/^#\/p\/(\d+)$/, async (id) => {
                 <span class="v tnum">${money(v, p.currency)}</span></div>`; }).join('')
               + `<div class="row"><span class="k" style="font-weight:700;color:var(--ink)">Total</span>
                  <span class="v tnum" style="font-size:16px">${money(total, p.currency)}</span></div>`
-              : `<div class="row"><span class="k">Not recorded yet</span>
-                 <span class="v"><a href="#/p/${p.id}/edit">Add</a></span></div>`}
+              : ''}
           </div>
           <details class="sect" style="margin-top:8px">
-            <summary><span class="label" style="margin:0">Correct the cost</span></summary>
+            <summary><span class="label" style="margin:0">${costs.length?'Correct the cost':'Add cost'}</span></summary>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px">
               ${[['price', 'Price'], ['shipping', 'Shipping'], ['tax', 'Tax']].map(([k, l]) => `
                 <div><span class="minilabel">${l}</span>
@@ -2175,11 +2189,6 @@ route(/^#\/p\/(\d+)$/, async (id) => {
             ${legend.colours.length > 24 ? `All ${legend.colours.length} drill colours` : 'The whole drill list'}</button>
         </div>` : `<button class="btn ghost" data-go="#/p/${p.id}/colours">Add a drill list</button>`}
 
-        <div>
-          <h3 class="label">Notes</h3>
-          <textarea class="fld" id="notes" placeholder="Colour matches, missing drills, where you got to…">${h(p.notes || '')}</textarea>
-        </div>
-
         <button class="btn danger wide" data-act="delete" data-id="${p.id}">Delete project</button>
       </div>
     </div>
@@ -2189,12 +2198,25 @@ route(/^#\/p\/(\d+)$/, async (id) => {
 
   // the currency chips in the inline cost editor behave like every other group
   const cur = document.getElementById('cost_currency');
+  const costKeys=['price','shipping','tax'].map(k=>document.getElementById('cost_'+k));
+  const costChanged=()=>{
+    drafts.cost={amounts:costKeys.map(el=>el.value),currency:cur.querySelector('[aria-pressed="true"]')?.dataset.k};
+    document.querySelector('[data-act="savecost"]').textContent='Save cost changes';
+  };
+  if (drafts.cost) {
+    costKeys.forEach((el,i)=>el.value=drafts.cost.amounts[i]);
+    for(const b of cur.children) b.setAttribute('aria-pressed',b.dataset.k===drafts.cost.currency);
+    cur.closest('details').open=true;
+    costChanged();
+  }
+  costKeys.forEach(el=>el.oninput=costChanged);
   if (cur) cur.onclick = (e) => {
     const b = e.target.closest('.opt'); if (!b) return;
     [...cur.children].forEach((c) => c.setAttribute('aria-pressed', c === b));
+    costChanged();
   };
 
-  wireSections(p, render, toast, drafts);
+  wireSections(p, render, toast, drafts, ()=>flushPainting ? flushPainting() : true);
   const sale=document.getElementById('sale-form');
   if (sale) {
     const price=document.getElementById('sold_price'), currency=document.getElementById('sale_currency');
@@ -2202,6 +2224,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
     sale.oninput=()=>{ drafts.sale=[price.value,currency.value]; };
     sale.onsubmit=async e=>{
       e.preventDefault();
+      if (flushPainting && !await flushPainting()) return;
       const body={sold_price:price.value===''?null:Number(price.value), sale_currency:currency.value||null};
       if (body.sold_price!=null && !body.sale_currency) return toast('Choose a sale currency');
       try {
@@ -2212,16 +2235,18 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       } catch (error) { toast(error.message); }
     };
   }
-  const storage=document.getElementById('storage');
+  const storage=document.getElementById('storage'), newTag=document.getElementById('assign-tag');
   const checks=[...document.querySelectorAll('[data-tag]')];
   const selection=()=>checks.filter(x=>x.checked).map(x=>x.dataset.tag);
   if (drafts.tags) {
     storage.value=drafts.tags.location;
+    newTag.value=drafts.tags.name;
+    document.getElementById('save-tags').textContent='Save changes';
     checks.forEach(x=>{x.checked=drafts.tags.tags.includes(x.dataset.tag);});
     storage.closest('details').open=true;
   }
-  storage.oninput=()=>{
-    drafts.tags={tags:selection(),location:storage.value};
+  newTag.oninput=storage.oninput=()=>{
+    drafts.tags={tags:selection(),location:storage.value,name:newTag.value};
     document.getElementById('save-tags').textContent='Save changes';
   };
   checks.forEach(x=>{x.onchange=storage.oninput;});
@@ -2239,10 +2264,18 @@ route(/^#\/p\/(\d+)$/, async (id) => {
     finally { membership.disabled = false; }
   };
   document.getElementById('save-tags').onclick = async () => {
-    const tags = selection();
-    await api('/projects/'+id,{method:'PATCH',body:JSON.stringify({tags,location:storage.value.trim()})});
-    delete drafts.tags;
-    render();
+    if (flushPainting && !await flushPainting()) return;
+    const chosen=selection(), name=newTag.value.trim();
+    try {
+      if (name) {
+        const find=list=>list.find(t=>tagKey(t.name)===tagKey(name));
+        const tag=find(tags) || find(await api('/tags',{method:'POST',body:JSON.stringify({name})}));
+        if (!chosen.includes(tag.id)) chosen.push(tag.id);
+      }
+      await api('/projects/'+id,{method:'PATCH',body:JSON.stringify({tags:chosen,location:storage.value.trim()})});
+      delete drafts.tags;
+      render();
+    } catch (e) { toast(e.message); }
   };
   const weekly = document.getElementById('weekly');
   if (weekly && estimate?.rate) {
@@ -2256,38 +2289,61 @@ route(/^#\/p\/(\d+)$/, async (id) => {
     if (weekly.value) weekly.oninput();
   }
   const pct = document.getElementById('pct');
-  if (pct) {
-    let t;
-    pct.oninput = (e) => {
-      const v = Number(e.target.value);
-      document.getElementById('pctv').textContent = v + '%';
-      e.target.style.setProperty('--fill', v + '%');
-      if (p.drills) document.getElementById('placed').textContent =
-        num(Math.round(p.drills * v / 100)) + ' of ' + num(p.drills) + ' placed';
-      clearTimeout(t);
-      t = setTimeout(async () => {
-        const patch={progress:v};
-        if (p.status==='completed' && v<100 && v!==p.progress) {
-          if (!confirm('Reopen this painting as Started and clear its completion date?')) {
-            if (pct.isConnected) await render();
-            return;
-          }
-          Object.assign(patch,{status:'started',date_completed:null});
-        }
-        try {
-          const saved=await api('/projects/'+p.id,{method:'PATCH',body:JSON.stringify(patch)});
-          if (document.getElementById('pct')===pct && saved.status!==p.status) await render();
-        } catch(e) { toast(e.message); if (pct.isConnected) await render(); }
-      },400);
-    };
-  }
-  const notes = document.getElementById('notes');
-  if (notes) {
-    let t;
-    notes.oninput = () => { clearTimeout(t); t = setTimeout(() => api('/projects/' + p.id, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes: notes.value }) }).then(() => toast('Notes saved')), 700); };
-  }
+  const notes = document.getElementById('notes'), noteState=document.getElementById('note-state');
+  let pending={}, timer, writing, refresh=false;
+  const flush=async()=>{
+    clearTimeout(timer);
+    if (writing) await writing;
+    if (!Object.keys(pending).length) return true;
+    const patch=pending;
+    pending={};
+    if (p.status==='completed' && patch.progress<p.progress) {
+      if (confirm('Reopen this painting as Started and clear its completion date?'))
+        Object.assign(patch,{status:'started',date_completed:null});
+      else {
+        delete patch.progress;
+        refresh=true;
+      }
+    }
+    if (!Object.keys(patch).length) return true;
+    writing=api('/projects/'+p.id,{method:'PATCH',body:JSON.stringify(patch)}).then(saved=>{
+      refresh ||= saved.status!==p.status;
+      if ('notes' in patch && !('notes' in pending)) noteState.textContent='saved';
+      return true;
+    }).catch(e=>{
+      if ('notes' in patch) {
+        pending={notes:patch.notes,...pending};
+        noteState.textContent='unsaved · edit to retry';
+      }
+      toast(e.message);
+      refresh=true;
+      return false;
+    });
+    const ok=await writing;
+    writing=null;
+    return ok;
+  };
+  const schedule=change=>{
+    Object.assign(pending,change);
+    flushPainting=flush;
+    clearTimeout(timer);
+    timer=setTimeout(async()=>{
+      await flush();
+      if (refresh && flushPainting===flush && !Object.keys(pending).length) await render();
+    },400);
+  };
+  if (pct) pct.oninput=e=>{
+    const v=Number(e.target.value);
+    document.getElementById('pctv').textContent=v+'%';
+    e.target.style.setProperty('--fill',v+'%');
+    if (p.drills) document.getElementById('placed').textContent=
+      num(Math.round(p.drills*v/100))+' of '+num(p.drills)+' placed';
+    schedule({progress:v});
+  };
+  notes.oninput=()=>{
+    noteState.textContent='saving…';
+    schedule({notes:notes.value});
+  };
   const photo = document.getElementById('photo');
   if (photo) {
     photo.onchange = async () => {
@@ -2440,11 +2496,6 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
         </select>
         <p style="margin:6px 2px 0;font-size:12px;color:var(--ink-mute)">Sets the colour it carries through the logbook, and the link to its product page.</p></div>
 
-      <div><span class="label">Project status</span>
-        <div class="opts" id="status">${FORM_STATUS.map((k) => `
-          <button type="button" class="opt" data-k="${k}" aria-pressed="${p.status === k}"
-            style="flex:1 1 46%"><span class="dot" style="background:${stDot(k)}"></span>${h(STATUS[k].short)}</button>`).join('')}</div></div>
-
       <div><span class="label">Drill shape</span>
         <div class="opts" id="shape">${['Round', 'Square'].map((k) =>
           `<button type="button" class="opt" data-k="${k}" aria-pressed="${p.shape === k}">${k}</button>`).join('')}</div></div>
@@ -2467,6 +2518,12 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
         ${f('brand', 'Brand', p.brand, '', 'span2')}
         ${f('source', 'Obtained from', p.source, '', 'span2')}
       </div>
+
+      ${isNew?'':'<details class="sect" id="corrections"><summary>Correct status, dates or progress</summary><div class="stack">'}
+      <div><span class="label">Project status</span>
+        <div class="opts" id="status">${FORM_STATUS.map((k) => `
+          <button type="button" class="opt" data-k="${k}" aria-pressed="${p.status === k}"
+            style="flex:1 1 46%"><span class="dot" style="background:${stDot(k)}"></span>${h(STATUS[k].short)}</button>`).join('')}</div></div>
 
       <details class="sect" open>
         <summary><span class="label" style="margin:0">Dates</span>
@@ -2500,6 +2557,15 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
         })()}
       </details>
 
+      <div class="grid2">
+        ${p.grid ? '<p>Progress is tracked by sections.</p>' : f('progress', 'Progress (%)', p.progress, 'inputmode="numeric"')}
+        ${f('hoursShown', 'Time logged', p.hours ? minsText(Math.round(p.hours * 60)) : '—',
+             'disabled style="opacity:.6" title="Added as sessions on the project"')}
+        <div class="span2" id="sale-fields" ${p.status==='destashed'?'':'hidden'}>${saleFields(p)}</div>
+      </div>
+
+      ${isNew?'':'</div></details>'}
+      ${isNew?`
       <div><span class="label">Cost</span>
         <div class="panel" style="padding:14px">
           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
@@ -2513,19 +2579,12 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
           </div>
         </div></div>
 
-      <div class="grid2">
-        ${p.grid ? '<p>Progress is tracked by sections.</p>' : f('progress', 'Progress (%)', p.progress, 'inputmode="numeric"')}
-        ${f('hoursShown', 'Time logged', p.hours ? minsText(Math.round(p.hours * 60)) : '—',
-             'disabled style="opacity:.6" title="Added as sessions on the project"')}
         <div><span class="label">Currency</span>
           <div class="opts" id="currency" data-was="${h(p.currency || '')}">${
           /* whatever this project is priced in is always offered, even if it is
              not one we normally list, so saving can never silently drop it */
           [...new Set([...CURRENCIES, ...(p.currency ? [p.currency] : [])])].map((k) =>
             `<button type="button" class="opt" data-k="${k}" aria-pressed="${(p.currency || 'GBP') === k}" style="padding:0 6px">${k}</button>`).join('')}</div></div>
-        <div class="span2" id="sale-fields" ${p.status==='destashed'?'':'hidden'}>${saleFields(p)}</div>
-      </div>
-
       <div><span class="label">Rating</span>
         <div class="stars" id="rating" data-v="${Number(p.rating) || 0}">
           ${[1, 2, 3, 4, 5].map((n) => `
@@ -2537,6 +2596,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
       <div><label class="label" for="notes">Notes</label>
         <textarea class="fld" id="notes" name="notes"
                   placeholder="Colour matches, missing drills, where you got to…">${h(p.notes || '')}</textarea></div>
+      `:''}
     </div>
     <div class="actionbar">
       <button class="btn ghost" style="width:110px" data-back="${isNew ? '#/' : '#/p/' + id}">Cancel</button>
@@ -2555,6 +2615,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
   };
 
   for (const g of ['status', 'shape', 'coverage', 'currency']) {
+    if (!document.getElementById(g)) continue;
     document.getElementById(g).onclick = (e) => {
       const b = e.target.closest('.opt'); if (!b) return;
       // A second drill shape can have a different canvas size. Change only
@@ -2569,7 +2630,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
             for (const key of fields) document.getElementById(key).value = next[key] ?? '';
             cmHint();
           }
-          if (unchanged('price')) { document.getElementById('price').value = next.price ?? ''; recalc(); }
+          if (isNew && unchanged('price')) { document.getElementById('price').value = next.price ?? ''; recalc(); }
         }
       }
       [...e.currentTarget.children].forEach((c) => c.setAttribute('aria-pressed', c === b));
@@ -2626,12 +2687,13 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
   DATE_IDS.forEach((id) => { const el = document.getElementById(id); if (el) el.onchange = datesChanged; });
   noteDates();
   const recalc = () => {
+    if (!isNew) return;
     const v = (id) => parseFloat(document.getElementById(id).value.replace(/[^0-9.\-]/g, '')) || 0;
     const cur = document.querySelector('#currency .opt[aria-pressed="true"]')?.dataset.k || 'GBP';
     document.getElementById('total').textContent = money(v('price') + v('shipping') + v('tax'), cur);
   };
   document.querySelectorAll('.money').forEach((el) => (el.oninput = recalc));
-  document.getElementById('currency').addEventListener('click', () => setTimeout(recalc));
+  document.getElementById('currency')?.addEventListener('click', () => setTimeout(recalc));
   recalc();
 
   const cmHint = () => {
@@ -2749,7 +2811,11 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
   paintLink();
 
   // anything typed before a "keep editing" comes back before the snapshot is taken
-  if (restoreForm) { applyForm(restoreForm); restoreForm = null; noteDates(); cmHint(); recalc(); }
+  if (restoreForm) {
+    const correction=document.getElementById('corrections');
+    if (correction && Object.keys(restoreForm).some(k=>/^(date_|status|sold_|sale_|progress)/.test(k) && restoreForm[k]!==editing?.opened[k]))
+      correction.open=true;
+    applyForm(restoreForm); paintLink(); restoreForm = null; noteDates(); cmHint(); recalc(); }
   if (!editing || editing.hash!==location.hash) editing = { hash: location.hash, opened: readForm() };
 
   // catalogue autocomplete: fills everything DAC knows
@@ -4428,6 +4494,7 @@ async function handleClick(e) {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
+  if (flushPainting && !await flushPainting()) return;
 
   /* A date row answers to `change`, never to the click that opened its picker.
      Without this the tap that opens the calendar also runs the save below,
@@ -4863,6 +4930,9 @@ async function handleClick(e) {
     body.date_destashed = val('date_destashed') || null;
     body.date_gifted = val('date_gifted') || null;
     if (val('disposition_note') !== undefined) body.disposition_note = val('disposition_note') || null;
+    if (id) {
+      for (const field of ['rating','notes','price','shipping','tax','currency']) delete body[field];
+    }
     if (!document.getElementById('progress')) delete body.progress;
     if (id && body.status==='completed' && body.progress!=null && body.progress<100) {
       const original=await api('/projects/'+id);
@@ -4884,7 +4954,7 @@ async function handleClick(e) {
     const priceEl = document.getElementById('price');
     const origRaw = priceEl ? priceEl.dataset.orig : '';
     const origPrice = origRaw === '' || origRaw == null ? null : parseFloat(origRaw);
-    if (body.price !== origPrice) body.price_source = body.price == null ? null : 'you';
+    if (!id && body.price !== origPrice) body.price_source = body.price == null ? null : 'you';
     el.disabled = true;
     try {
       const saved = id
@@ -4964,6 +5034,7 @@ async function handleClick(e) {
     if (body.price !== (before.price ?? null)) body.price_source = body.price == null ? null : 'you';
     await api('/projects/' + el.dataset.id, { method: 'PATCH',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    delete drafts.cost;
     toast('Cost saved');
     render();
   }
