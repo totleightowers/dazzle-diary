@@ -1,9 +1,10 @@
+import { wasCompleted } from './status.js';
 import { productUrl, shopById } from './shops.js';
 import { isOwned } from './ownership.js';
 
 export const exportFields = ['shop','shape','size','artist','status','links','price','notes','location'];
 export function selection(projects,scope,filtered) {
-  return projects.filter(p=>scope==='owned'?isOwned(p):scope==='filtered'?filtered.has(p.id):p.status===scope);
+  return projects.filter(p=>scope==='owned'?isOwned(p):scope==='filtered'?filtered.has(p.id):scope==='completed'?wasCompleted(p):p.status===scope);
 }
 
 const escape = x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

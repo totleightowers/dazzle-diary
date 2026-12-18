@@ -1,3 +1,4 @@
+import { wasCompleted } from './status.js';
 /**
  * Forecast the current stash using calendar months ending before this month.
  * Old completions count even when imported after they were finished. Partial
@@ -54,7 +55,7 @@ export function stashForecast(rows, history = [], today = localToday()) {
     const started = dateOnly(r.date_started), completed = dateOnly(r.date_completed);
     if (started && started > through) continue;
     // A completion date is stronger evidence than the day it was imported.
-    if (r.status === 'completed' && completed && completed <= through) {
+    if (wasCompleted(r) && completed && completed <= through) {
       if (completed >= firstStarted) placed += drills;
       else result.undatedProgress++;
       continue;
@@ -68,10 +69,10 @@ export function stashForecast(rows, history = [], today = localToday()) {
     else if (after) progress = percent(after.from);
     else {
       const updated = dateOnly(String(r.updated_at || r.created_at || '').slice(0, 10));
-      if (r.status !== 'completed' && updated && updated <= through) progress = percent(r.progress);
+      if (!wasCompleted(r) && updated && updated <= through) progress = percent(r.progress);
     }
     if (progress != null) placed += drills * progress / 100;
-    else if (percent(r.progress) > 0 || r.status === 'completed') result.undatedProgress++;
+    else if (percent(r.progress) > 0 || wasCompleted(r)) result.undatedProgress++;
   }
   result.placed = Math.round(placed);
   result.monthlyAverage = placed / months;

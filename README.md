@@ -12,7 +12,7 @@ There is no Dazzle Diary account, cloud service, analytics backend or central co
 
 ### Your logbook
 
-- Organises projects across **Wish list**, **Not received**, **Received**, **Started**, **On hold**, **Completed** and **Abandoned**
+- Organises projects across **Wish list**, **Not received**, **Received**, **Started**, **On hold**, **Completed**, **Destashed**, **Gifted** and **Abandoned**
 - Lets you change status directly on a project or long-press and drag it between sections
 - Keeps milestone dates and status in step
 - Searches by title or artist

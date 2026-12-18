@@ -300,6 +300,12 @@ lowercase(title) + "::" + order_ref
 
 and then merges.
 
+## Sales and gifts
+
+A project has one current `status`. Destashed and Gifted use `date_destashed` and `date_gifted` respectively. A previous completion date remains available for history.
+
+Older records are interpreted when read. A sale price without an explicit ownership choice counts as Destashed. Earlier Sold and Destashed entries map to Destashed, and Gifted entries map to Gifted. Unknown transfer dates stay blank. Existing notes, sale amounts and currencies stay in the backup. Once transfer date fields exist, the project status takes precedence over the older fields, including when a transfer is reversed.
+
 ## Existing-project merge rules
 
 For a project that already exists locally, restore can bring in non-empty metadata from the backup.
