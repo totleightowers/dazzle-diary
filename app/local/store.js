@@ -453,6 +453,7 @@ const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in',
   'date_ordered','date_received','date_started','date_completed','order_ref','order_total','order_items',
   'order_flag','dac_handle','shop','cover','covers','cover_hifi','notes','holds','rating'];
 
+const hasKit = p => isOwned(p) && p.status!=='notReceived';
 const projects = async () => (await idb.all('projects')).map(currentProject);
 const getProject = async id => currentProject(await idb.get('projects', id));
 
@@ -1140,6 +1141,7 @@ export async function localApi(path, opts = {}) {
     for (const f of PROJECT_FIELDS) if (body[f] !== undefined) row[f] = body[f];
     if (!isTransfer(row.status) && row.status !== 'wishlist' && row.sold_price != null && row.sold_price !== '')
       row.status = 'destashed';
+    if (row.sold_price!=null && !('sale_currency' in body)) row.sale_currency=row.currency||null;
     if (row.grid) row.progress = gridProgress(row.grid);
     recordStart(row,ts.slice(0,10));
     /* The rule that a status implies its earlier dates ran when a status was
@@ -1196,6 +1198,8 @@ export async function localApi(path, opts = {}) {
         for (const field of ['date_destashed', 'date_gifted'])
           if (!(field in body) && field in changes) body[field] = changes[field];
       }
+      if (body.sold_price!=null && body.sold_price!==row.sold_price && !('sale_currency' in body))
+        body.sale_currency=row.sale_currency||body.currency||row.currency||null;
       const wasPrice = row.price ?? null;
       // pointing a project at a different listing makes the old pictures wrong;
       // a cover you chose yourself is yours and survives the relink
@@ -1313,7 +1317,7 @@ export async function localApi(path, opts = {}) {
     const shared = new Map();
     for (const other of await projects()) {
       const ov = await variantOf(other);
-      if (other.id===row.id) continue;
+      if (other.id===row.id || !hasKit(other)) continue;
       for (const c of other.local_legend?.codes || (ov && all[ov]?.codes) || []) shared.set(c.code, (shared.get(c.code) || 0) + 1);
     }
     const colours = mine.codes.slice().sort(byDrill).map((c) => {
@@ -2268,15 +2272,18 @@ export async function localApi(path, opts = {}) {
   if (p === '/colours' && m === 'GET') {
     const want = String(q(url, 'q') || '').trim();
     const all = (await idb.get('meta', 'legends')) || {};
-    const local = (await projects()).filter(r=>r.local_legend);
-    const legends = Object.keys(all).length + local.length;
+    const kits = (await projects()).filter(r=>hasKit(r) || q(url,'history')==='1');
+    let legends=0;
     if (!want) {
       /* Nothing typed yet: the drills most of your kits share, to tap. Counted
          over your kits, not the colour lists, so a kit bought twice counts twice. */
       const count = new Map();
-      for (const r of await projects()) {
+      for (const r of kits) {
         const v = await variantOf(r);
-        for (const c of r.local_legend?.codes || (v && all[v] ? all[v].codes : [])) count.set(c.code, (count.get(c.code) || 0) + 1);
+        const codes=r.local_legend?.codes || (v && all[v]?.codes);
+        if (!codes) continue;
+        legends++;
+        for (const code of new Set(codes.map(c=>c.code))) count.set(code,(count.get(code)||0)+1);
       }
       const known = (await idb.get('meta', 'drills')) || {};
       const top = [...count].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'en', { numeric: true }))
@@ -2289,7 +2296,7 @@ export async function localApi(path, opts = {}) {
     const drills = (await idb.get('meta', 'drills')) || {};      // DAC's own drill list, once
     const results = [];
     let searched = 0;
-    for (const r of await projects()) {
+    for (const r of kits) {
       const v = await variantOf(r);
       const codes = r.local_legend?.codes || (v && all[v] ? all[v].codes : null);
       if (!codes) continue;
@@ -2305,7 +2312,7 @@ export async function localApi(path, opts = {}) {
                        colour: { ...hit, name: hit.name || k.name || null, hex: hit.hex || k.hex || null } });
       }
     }
-    return { legends, searched, results };
+    return { legends:searched, searched, results };
   }
 
   /* Pictures fetched before covers went full width. Offered as a count first so
@@ -2358,19 +2365,21 @@ export async function localApi(path, opts = {}) {
     const owned = bought.filter(r => r.status !== 'abandoned');
     // Match the logbook's artist filter: casing and outer whitespace do not
     // make a second artist. Keep the whole checklist, not just the top eight.
+    const current = owned.filter(isOwned);
+    const finishedArtists = new Set(rows.filter(wasCompleted).map(r=>(r.artist||'').trim().toLowerCase()));
     const artistProgress = new Map();
-    for (const r of owned.filter(isOwned)) {
+    for (const r of current) {
       const artist = (r.artist || '').trim(), key = artist.toLowerCase();
       if (!key) continue;
       if (!artistProgress.has(key)) artistProgress.set(key, { artist, n: 0, completed: false });
       const a = artistProgress.get(key);
       a.n++;
-      if (wasCompleted(r)) a.completed = true;
+      a.completed = finishedArtists.has(key);
     }
     const artistsToTry = [...artistProgress.values()].filter(a => !a.completed)
       .sort((a, b) => b.n - a.n || a.artist.localeCompare(b.artist))
       .map(({ artist, n }) => ({ artist, n }));
-    const placed = Math.round(owned.reduce((n, r) => n + (wasCompleted(r)
+    const placedOn = list => Math.round(list.reduce((n, r) => n + (wasCompleted(r)
       ? (Number(r.drills) || 0)
       : (Number(r.drills) || 0) * (Number(r.progress) || 0) / 100), 0));
     const sum = (f, list = bought) => list.reduce((n, r) => n + (Number(r[f]) || 0), 0);
@@ -2381,7 +2390,9 @@ export async function localApi(path, opts = {}) {
       completed: rows.filter(r => wasCompleted(r)).length,
       artistsToTry,
       artistsOwned: artistProgress.size,
-      placed,
+      placed: placedOn(owned),
+      currentDrills: sum('drills',current), currentPlaced: placedOn(current),
+      currentEstimates: current.filter(r=>r.drills_estimated).length,
       remaining: remainingDrills(rows),
       estimatedCounts: rows.filter(r => r.drills_estimated).length,
       byStatus: Object.entries(rows.reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {}))
@@ -2413,7 +2424,7 @@ export async function localApi(path, opts = {}) {
       delete r.disposition;
       delete r.disposition_on;
     }
-    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>!['grid','local_legend'].includes(k)), 'tags','location','date_destashed','date_gifted','disposition_note','sold_price','sale_currency'])];
+    const cols = ['id',...PROJECT_FIELDS.filter(k=>k!=='grid'),'created_at','updated_at'];
     const esc = (v) => v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
     return { __csv: [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n') };
   }

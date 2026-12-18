@@ -168,7 +168,7 @@ function stashView(projects) {
     if (!k) return a;
     for (const o of stock) {
       if (key(o.artist) !== k) continue;
-      a.owned++;
+      if (isOwned(o)) a.owned++;
       if (doneBefore(o, p)) a.finished++;
     }
     return a;

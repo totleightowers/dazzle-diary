@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { identity, compatible } from './core/spares.js';
 import { drillMatches } from './core/drills.js';
 
-export async function inventory(root,projectId,topbar,h,toast,render) {
+export async function inventory(root,projectId,topbar,h,toast,render,index) {
   const [state,projects] = await Promise.all([api('/spares'),api('/projects')]);
   const project = projects.find(p=>p.id===projectId);
   const legend = project ? await api('/projects/'+projectId+'/legend') : null;
@@ -37,7 +37,13 @@ export async function inventory(root,projectId,topbar,h,toast,render) {
   let editing, busy=false;
   const fields = {kind:'kind',code:'code',system:'system',shape:'shape-stock',finish:'finish',quantity:'quantity',
     unit:'unit',location:'container',project_id:'project_id'};
-  if (project?.shape) get('shape-stock').value=project.shape;
+  const colour = legend?.colours[index];
+  const shape = colour?.shape || project?.shape || legend?.shape;
+  get('shape-stock').value=['Round','Square'].find(v=>v.toLowerCase()===shape?.toLowerCase()) || 'Unknown';
+  if (colour) {
+    for (const key of ['code','system','finish']) get(key).value=colour[key] || '';
+    get('stock-search').value=colour.code;
+  }
   async function change(op) {
     if (busy) return;
     busy=true;

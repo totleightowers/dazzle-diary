@@ -174,3 +174,15 @@ export function recordStart(row, today) {
     if (!row.date_started) row.date_started=today;
   }
 }
+
+export const STATUS = {
+  wishlist:    { label: 'Wish list', short: 'Wish list' },
+  notReceived: { label: 'Not received', short: 'Not received' },
+  received:    { label: 'Received, not started', short: 'Received' },
+  started:     { label: 'Started', short: 'Started' },
+  onHold:      { label: 'On hold', short: 'On hold' },
+  completed:   { label: 'Completed', short: 'Completed' },
+  destashed:   { label: 'Destashed', short: 'Destashed' },
+  gifted:      { label: 'Gifted', short: 'Gifted' },
+  abandoned:   { label: 'Abandoned', short: 'Abandoned' }
+};
