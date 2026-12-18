@@ -2253,6 +2253,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
   let p = id ? await api('/projects/' + id) : {
     status: 'notReceived', currency: 'GBP', coverage: 'Full drill', shape: 'Square', brand: '', hours: 0
   };
+  let shapeOptions = !id ? S.fromCatalogue?.options : null;
   if (!id && S.fromCatalogue) {
     const c = S.fromCatalogue;
     const shopName = (browseShops.find(s => s.id === c.shop) || {}).name || null;
@@ -2490,6 +2491,21 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
   for (const g of ['status', 'shape', 'coverage', 'currency']) {
     document.getElementById(g).onclick = (e) => {
       const b = e.target.closest('.opt'); if (!b) return;
+      // A second drill shape can have a different canvas size. Change only
+      // the catalogue defaults, keeping any hand-entered dimensions together.
+      if (g === 'shape' && shapeOptions) {
+        const previous = shapeOptions.find(o => o.shape === seg('shape'));
+        const next = shapeOptions.find(o => o.shape === b.dataset.k);
+        const fields = ['width_in', 'height_in'];
+        const unchanged = key => document.getElementById(key).value === String(previous[key] ?? '');
+        if (previous && next) {
+          if (fields.every(unchanged)) {
+            for (const key of fields) document.getElementById(key).value = next[key] ?? '';
+            cmHint();
+          }
+          if (unchanged('price')) { document.getElementById('price').value = next.price ?? ''; recalc(); }
+        }
+      }
       [...e.currentTarget.children].forEach((c) => c.setAttribute('aria-pressed', c === b));
       if (g === 'status') statusChanged(b.dataset.k);
     };
@@ -2615,6 +2631,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
   document.getElementById('unlinkbtn').onclick = () => {
     const t = document.getElementById('title');
     t.dataset.handle = ''; t.dataset.shop = '';
+    shapeOptions = null;
     linkRes.innerHTML = ''; linkBox.hidden = true;
     paintLink();
     toast('Unlinked — its cover stays until you change it');
@@ -2627,12 +2644,12 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
       if (q.length < 2) { linkRes.innerHTML = ''; return; }
       const hits = await api('/catalogue/search?q=' + encodeURIComponent(q)).catch(() => []);
       linkRes._hits = hits;
-      linkRes.innerHTML = hits.slice(0, 6).map((c) => `
-        <button type="button" class="checkrow" data-h="${h(c.handle)}" data-s="${h(c.shop || '')}" style="min-height:48px">
+      linkRes.innerHTML = hits.slice(0, 6).map((c, i) => `
+        <button type="button" class="checkrow" data-i="${i}" data-h="${h(c.handle)}" data-s="${h(c.shop || '')}" style="min-height:48px">
           <span style="flex:1 1 auto;min-width:0">
             <span style="display:block;font-size:13px;font-weight:600">${h(c.title)}</span>
             <span style="display:block;font-size:11px;color:var(--ink-mute)">${
-              h((shopById(c.shop) || {}).name || '')}${c.artist ? ' · ' + h(c.artist) : ''}</span>
+              h((shopById(c.shop) || {}).name || '')}${c.artist ? ' · ' + h(c.artist) : ''}${c.options ? ' · ' + h(c.shape) : ''}</span>
           </span></button>`).join('');
     }, 220);
   };
@@ -2643,7 +2660,13 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
     t.dataset.shop = b.dataset.s;
     const sel = document.getElementById('shop');
     if (sel && b.dataset.s) sel.value = b.dataset.s;
-    const picked = (linkRes._hits || []).find((x) => x.handle === b.dataset.h);
+    const picked = linkRes._hits?.[Number(b.dataset.i)];
+    shapeOptions = null;
+    if (picked?.options && (!seg('shape') || (isNew && !document.getElementById('width_in').value
+        && !document.getElementById('height_in').value))) {
+      document.querySelectorAll('#shape .opt').forEach(o => o.setAttribute('aria-pressed', o.dataset.k === picked.shape));
+      recalc();
+    }
     showPreview(picked?.image, (() => { try { return Array.isArray(picked?.images) ? picked.images
                                                 : JSON.parse(picked?.images || '[]'); } catch { return []; } })());
     linkRes.innerHTML = ''; linkQ.value = ''; linkBox.hidden = true;
@@ -2665,11 +2688,11 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
       const q = titleEl.value.trim();
       if (q.length < 2) { sugg.innerHTML = ''; return; }
       const hits = await api('/catalogue/search?q=' + encodeURIComponent(q)).catch(() => []);
-      sugg.innerHTML = hits.slice(0, 5).map((c) => `
-        <button type="button" class="checkrow" data-act="usecat" data-h="${h(c.handle)}" style="min-height:52px">
+      sugg.innerHTML = hits.slice(0, 5).map((c, i) => `
+        <button type="button" class="checkrow" data-act="usecat" data-i="${i}" data-h="${h(c.handle)}" style="min-height:52px">
           <span style="flex:1 1 auto;min-width:0">
             <span style="display:block;font-family:var(--serif);font-weight:600;font-size:14px">${h(c.title)}</span>
-            <span style="display:block;font-size:11px;color:var(--ink-mute)" class="tnum">${h(c.artist || '')}${
+            <span style="display:block;font-size:11px;color:var(--ink-mute)" class="tnum">${h(c.artist || '')}${c.options ? ' · ' + h(c.shape) : ''}${
               c.price != null ? ' · ' + money(c.price, displayCurrency(c.shop, c.currency, S.prefs.currency)) : ''}${
                 c.drills ? ' · ' + num(c.drills) + ' drills' : ''}</span>
           </span></button>`).join('');
@@ -2683,7 +2706,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
      declining links without overwriting. */
   sugg.onclick = (e) => {
     const b = e.target.closest('[data-act="usecat"]'); if (!b) return;
-    const c = (sugg._hits || []).find((x) => x.handle === b.dataset.h); if (!c) return;
+    const c = sugg._hits?.[Number(b.dataset.i)]; if (!c) return;
     const shopName = (shopById(c.shop) || {}).name || null;
 
     const fields = [
@@ -2701,6 +2724,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
     }).map(([, label]) => label);
 
     const link = () => {
+      shapeOptions = null;
       titleEl.dataset.handle = c.handle;
       titleEl.dataset.shop = c.shop || '';
       const shopSel = document.getElementById('shop');
@@ -2720,10 +2744,12 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
 
     const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; };
     for (const [id, , val] of fields) set(id, val);
-    for (const [g, val] of [['shape', c.shape], ['coverage', c.coverage]]) {
+    for (const [g, val] of [['shape', c.shape], ['coverage', c.coverage], ['currency', c.currency]]) {
+      if (g === 'currency' && (!c.price || !isNew)) continue;
       document.querySelectorAll(`#${g} .opt`).forEach((o) => o.setAttribute('aria-pressed', o.dataset.k === val));
     }
     link();
+    shapeOptions = c.options;
     cmHint(); recalc();
     toast('Filled from the catalogue');
   };
@@ -3196,7 +3222,7 @@ function paintChooser() {
             <span style="flex:1 1 auto;min-width:0">
               <span style="display:block;font-family:var(--serif);font-weight:600;font-size:15px">${h(a.title || r.title)}</span>
               <span style="display:block;margin-top:2px;font-size:11px;color:var(--ink-mute)" class="tnum">${
-                h(a.artist || 'no artist listed')}${a.drills ? ' · ' + num(a.drills) + ' drills' : ''}</span>
+                h(a.artist || 'no artist listed')}${a.shape ? ' · ' + h(a.shape) : ''}${a.drills ? ' · ' + num(a.drills) + ' drills' : ''}</span>
             </span>
             <span class="badge tnum" style="background:var(--sunken);color:var(--ink-mid)">${money(a.price, displayCurrency(a.shop, a.currency, S.prefs.currency))}</span>
           </button>`).join('')}
@@ -3238,7 +3264,7 @@ function paintChooserList(items, fromSearch) {
       <span style="flex:1 1 auto;min-width:0">
         <span style="display:block;font-family:var(--serif);font-weight:600;font-size:15px">${h(a.title || r.title)}</span>
         <span style="display:block;margin-top:2px;font-size:11px;color:var(--ink-mute)" class="tnum">${
-          h(a.artist || 'no artist listed')}${a.drills ? ' · ' + num(a.drills) + ' drills' : ''}</span>
+          h(a.artist || 'no artist listed')}${a.shape ? ' · ' + h(a.shape) : ''}${a.drills ? ' · ' + num(a.drills) + ' drills' : ''}</span>
       </span>
       <span class="badge tnum" style="background:var(--sunken);color:var(--ink-mid)">${money(a.price, displayCurrency(a.shop, a.currency, S.prefs.currency))}</span>
     </button>`).join('')
@@ -3412,7 +3438,7 @@ function paintBrowseBody() {
                 h(c.artist || (shopById(c.shop) || {}).name || '')}</span>
             </span>
             <span class="tags">
-              ${c.width_in ? `<span class="tag tnum">${Math.round(c.width_in*2.54)}×${Math.round(c.height_in*2.54)}cm</span>` : ''}
+              ${c.width_in ? `<span class="tag tnum">${Math.round(c.width_in*25.4)/10}×${Math.round(c.height_in*25.4)/10}cm</span>` : ''}
               ${c.shape ? `<span class="tag">${h(c.shape)}</span>` : ''}
             </span>
             <span class="facts tnum">
@@ -4603,6 +4629,9 @@ async function handleClick(e) {
         width_in: alt.width_in ?? kit.width_in, height_in: alt.height_in ?? kit.height_in,
         special: alt.special ?? kit.special, shop: alt.shop ?? kit.shop
       });
+    }
+    if (!fromSearch && alt.shape) {
+      Object.assign(kit, { shape: alt.shape, width_in: alt.width_in, height_in: alt.height_in });
     }
     kit.alternatives.forEach(a => { a.chosen = a === alt; });
     Object.assign(kit, {

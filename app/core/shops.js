@@ -265,6 +265,57 @@ export const SHOPS = [
   },
 
   {
+    id: 'artisan',
+    hue: 230,
+    platform: 'shopify',
+    currency: 'USD',
+    name: 'Diamond Artisan',
+    domain: 'diamondartisanshop.com',
+    // Most canvases have no Shopify product type. The gift card has no spec.
+    isKit: p => /^Diamond Painting Kit/i.test(p.product_type || '')
+      || /\d\s*cm\s+resin\s+(?:(?:round|square)\s+)?drills?\b/i.test(textOf(p.body_html)),
+    parse(p) {
+      const raw = clean(p.title);
+      const credit = raw.replace(/[“”"]/g, ' ').replace(/\s+/g, ' ').trim().match(/^(.+?)\s+by\s+(.+)$/i)
+        || raw.match(/^[“"](.+?)[”"]\s+([^(].+)$/);
+      const artist = credit?.[2].split(/\s+-\s+|\s+(?=(?:XL )?Hybrid Render|ver\. \d|\([^)]*(?:Circular|Render))/i)[0].trim();
+      const edition = artist ? credit[2].slice(artist.length).replace(/^[\s-]+/, '') : '';
+      const text = textOf(p.body_html);
+      const colors = text.match(/\b(\d{1,3})\s*colou?rs?\b/i);
+      const special = text.split(/all diamond painting kits/i)[0].match(/colou?rs?\s+including\s+([^.]+)/i);
+      // The feed lists sizes independently of the order of the variants.
+      // Single measurements on circular designs cannot describe a rectangle.
+      const sizes = new Map();
+      for (const m of text.matchAll(/(\d+(?:\.\d+)?\s*[x×]\s*\d+(?:\.\d+)?)\s*(?:cm)?\s+resin\s+(?:(round|square)\s+)?drill/gi))
+        sizes.set(shapeOf(m[2]), sizeCm(m[1]));
+      const fallback = shapeOf(text.match(/resin\s+(round|square)\s+drill/i)?.[1]);
+      // Preserve a tenth of a centimetre when the project converts back
+      // from inches for display (67.7 cm would otherwise become 67.69).
+      const inches = cm => cm == null ? null : Math.round(cm * IN_PER_CM * 1000) / 1000;
+      const choices = new Map();
+      for (const v of p.variants?.length ? p.variants : [{}]) {
+        const shape = shapeOf(v.title) || fallback;
+        // Optional tool packs do not create extra canvases.
+        if (choices.get(shape)?.available) continue;
+        const size = sizes.get(shape) || sizes.get(null);
+        choices.set(shape, {
+          shape, width_in: inches(size?.w), height_in: inches(size?.h),
+          price: v.price != null ? parseFloat(v.price) : null, available: v.available ? 1 : 0,
+          variant_id: v.id != null ? String(v.id) : null, variant_title: v.title || null, sku: v.sku || null
+        });
+      }
+      const options = [...choices.values()];
+      return {
+        title: credit ? credit[1].trim() + (edition ? ' - ' + edition : '') : raw,
+        listingTitle: raw, artist: artist || null,
+        coverage: /only the round portion/i.test(text) ? 'Partial drill' : coverageOf(text),
+        colors: colors ? Number(colors[1]) : null, special: special?.[1].trim() || null,
+        drills: null, ...options[0], options: options.length > 1 ? options : null
+      };
+    }
+  },
+
+  {
     id: 'muni',
     hue: 9,
     platform: 'shopify',
@@ -394,6 +445,8 @@ export function toRow(shop, p, ctx, currency) {
     variant_id: v.id != null ? String(v.id) : null,
     // what DAC keys "Already purchased" by — its list of owned kits is SKUs
     sku: v.sku ? String(v.sku) : null,
+    ...(f.listingTitle ? { listingTitle: f.listingTitle } : {}),
+    ...(f.options ? { options: f.options } : {}),
     title: f.title,
     artist: f.artist,
     type: f.type !== undefined ? f.type : (p.product_type || null),

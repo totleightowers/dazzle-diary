@@ -29,9 +29,14 @@ A project remains a durable record even if:
 | `dauk` | Diamond Art UK | Shopify | GBP |
 | `fallon` | Fallon Gems | Shopify | USD |
 | `das` | Diamond Art Studio | WooCommerce Store API | GBP |
+| `artisan` | Diamond Artisan | Shopify | USD |
 | `muni` | Munimade | Shopify | USD |
 
 Each adapter is based on what the real merchant publishes, not on a universal diamond-art schema.
+
+### Diamond Artisan
+
+The Shopify feed pairs each canvas measurement with a drill shape in the description. The adapter keeps one product per handle and expands the available shapes for browsing, including stock, price and size filters. Tool pack options do not add duplicate canvases. A circular diameter or a missing measurement leaves the rectangle blank. Order matching accepts the full listing title and flags ambiguous drill shapes for review.
 
 ## Shop definitions
 
