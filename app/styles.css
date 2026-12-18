@@ -1098,3 +1098,13 @@ select.fld {
 .chip.chongoing { height: auto; min-height: 38px; padding: 8px 14px; white-space: normal; text-align: left; align-self: flex-start; }
 .chstep .seg.chseg { margin-left: auto; align-self: center; flex: 0 0 auto; }
 .chstep .seg.chseg button { min-width: 52px; }
+
+.tool-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:10px;margin:12px 0}
+.tool-fields label {display:grid;gap:5px;min-width:0;font-size:14px}
+.tool-fields input,.tool-fields select,.panel select {min-width:0;max-width:100%;padding:10px;border-radius:10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);font:inherit}
+.tool-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.section-scroll {overflow:auto;max-height:52vh;margin:12px 0}
+.section-map {display:grid;width:100%;background-size:100% 100%}
+.section-map button {border:1px solid var(--surface);background:#ffffffb8;color:#231b22;font-size:12px;min-height:44px}
+.section-map button[data-fill="100"] {background:#21574bdb;color:white}
+.section-map button[data-fill="blank"] {background:#333c;color:white}

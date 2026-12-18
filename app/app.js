@@ -1,3 +1,4 @@
+import { wireSections } from './sections.js';
 import { api, isStandalone } from './api.js';
 import { FAMILY_SWATCH, FAMILIES } from './core/colourstats.js';
 import { statusFromDates, applyStatus, parseHolds, openHold, heldDays,
@@ -1867,17 +1868,18 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       </div>
 
       <div class="pad stack" style="padding-top:16px;padding-bottom:26px">
-        ${p.status === 'started' || p.progress ? `
+        ${p.status === 'started' || p.progress || p.grid ? `
         <div class="panel" style="padding:18px">
           <div style="display:flex;align-items:baseline;justify-content:space-between">
             <span style="font-family:var(--serif);font-size:40px;font-weight:600;line-height:1" class="tnum" id="pctv">${p.progress || 0}%</span>
             <span class="tnum" style="font-size:13px;color:var(--ink-mute)" id="placed">${
               p.drills ? num(Math.round(p.drills * (p.progress || 0) / 100)) + ' of ' + num(p.drills) + ' placed' : 'placed'}</span>
           </div>
-          <input type="range" min="0" max="100" value="${p.progress || 0}" id="pct" class="progress"
+          ${p.grid ? '<p>Estimated by section area</p>' : `<input type="range" min="0" max="100" value="${p.progress || 0}" id="pct" class="progress"
                  aria-label="Progress" style="--fill:${p.progress || 0}%;margin-top:14px">
-          <p style="margin:2px 0 0;font-size:12px;color:var(--ink-mute)">Drag to log where you are today. Saved automatically.</p>
+          <p style="margin:2px 0 0;font-size:12px;color:var(--ink-mute)">Drag to log where you are today. Saved automatically.</p>`}
         </div>` : ''}
+        ${p.status !== 'wishlist' || p.grid ? '<div id="sections" class="panel pad-in"></div>' : ''}
 
         <div class="panel pad-in">${spec.map(([k, v]) =>
           `<div class="row"><span class="k">${h(k)}</span><span class="v tnum">${h(v)}</span></div>`).join('')}</div>
@@ -2061,6 +2063,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
     [...cur.children].forEach((c) => c.setAttribute('aria-pressed', c === b));
   };
 
+  wireSections(p, render, toast);
   const pct = document.getElementById('pct');
   if (pct) {
     let t;
@@ -2310,7 +2313,7 @@ route(/^#\/(new|p\/(\d+)\/edit)$/, async (_all, id) => {
         </div></div>
 
       <div class="grid2">
-        ${f('progress', 'Progress (%)', p.progress, 'inputmode="numeric"')}
+        ${p.grid ? '<p>Progress is tracked by sections.</p>' : f('progress', 'Progress (%)', p.progress, 'inputmode="numeric"')}
         ${f('hoursShown', 'Time logged', p.hours ? minsText(Math.round(p.hours * 60)) : '—',
              'disabled style="opacity:.6" title="Added as sessions on the project"')}
         <div><span class="label">Currency</span>
@@ -4557,6 +4560,7 @@ async function handleClick(e) {
       // a percentage outside 0-100 is a typo, not an instruction
       progress: (() => { const n = numOf('progress'); return n == null ? null : Math.min(100, Math.max(0, Math.round(n))); })()
     };
+    if (!document.getElementById('progress')) delete body.progress;
     // sent even when empty: unlinking is a change like any other
     body.dac_handle = titleEl.dataset.handle || null;
     body.holds = titleEl.dataset.holds || null;

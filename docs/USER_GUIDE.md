@@ -833,3 +833,9 @@ It also recognises the same code with an explicit special finish. Matching uses
 codes, not similar colour swatches. Each entry shows all matching codes and opens
 the kit’s drill list. The list follows Summary’s year/month selection, excludes
 wishlist kits, and uses only kits with saved colour lists.
+
+## Tracking sections
+
+On a project choose **Track by sections**. Enter the canvas and section sizes in the same units, with the width across the top. Choose full-width rows if you work in strips. Preview and mark the work already done, then save to replace the percentage. Until you save, leaving discards the preview. Each save records a change in percentage once.
+
+Tap a section to apply the selected percentage or mark it blank. Undo and Reset affect the preview. Scroll inside large grids. Edge sections count by their actual area and blanks are excluded. The picture is a guide and small sections expand to stay tappable. Estimates assume even drill density. Only finishing all included sections reaches 100%. Switching back removes the grid and lets you keep the estimate or restore the original percentage. JSON backups include sections. A merge keeps your current device’s progress and grid.
