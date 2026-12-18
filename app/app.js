@@ -1856,8 +1856,9 @@ route(/^#\/tags(?:\/(\d+))?$/, async id => {
 });
 
 route(/^#\/chart\/(\d+)$/, async id=>{
-  const p=await api('/projects/'+id);
-  chartPage($out,topbar('Confetti preview',{back:'#/p/'+id,sub:true}),p);
+  const path='/projects/'+id;
+  const [p,legend]=await Promise.all([api(path),api(path+'/legend').catch(()=>null)]);
+  chartPage($out,topbar('Confetti preview',{back:'#/p/'+id,sub:true}),p,legend?.colours);
 });
 
 /* =============================================================== #/p/:id */

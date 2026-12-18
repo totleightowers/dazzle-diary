@@ -1,4 +1,5 @@
 import { geometry } from './progress-grid.js';
+import { rgb } from './colourstats.js';
 
 // Full originals have their own cache names. The project flag alone can
 // survive a restore without the file, or be unset on an imported gallery.
@@ -108,8 +109,41 @@ export function drillColours(data, cols, rows) {
   return result;
 }
 
-// This measures visible contrast, never actual symbol identity.
-export function confettiMap(rgba, cols, rows, grid) {
+// Missing shades could force unrelated drills into the same bucket. Use
+// the visual estimate for the whole picture if the legend is incomplete.
+function kitPalette(colours) {
+  if (!Array.isArray(colours) || colours.length<2) return null;
+  const shades=new Set();
+  for (const colour of colours) {
+    const value=typeof colour?.hex==='string' && rgb(colour.hex);
+    if (!value) return null;
+    const [r,g,b]=value;
+    shades.add((r<<16)|(g<<8)|b);
+  }
+  // Identical swatches cannot distinguish finishes. Sorting makes ties
+  // independent of the order the shop listed the drills in.
+  return shades.size<2 ? null : [...shades].sort((a,b)=>a-b);
+}
+
+function nearestShade(rgba, offset, palette) {
+  const r=rgba[offset], g=rgba[offset+1], b=rgba[offset+2];
+  let best=Infinity, shade;
+  for (let i=0; i<palette.length; i++) {
+    const c=palette[i];
+    const distance=(r-(c>>16))**2 + (g-((c>>8)&255))**2 + (b-(c&255))**2;
+    if (distance<best) {
+      best=distance;
+      shade=c;
+      if (!distance) break;
+    }
+  }
+  return shade;
+}
+
+// Both estimates use the same neighbours, sections and exclusions.
+export function confettiMap(rgba, cols, rows, grid, colours) {
+  const palette=kitPalette(colours);
+  const shades=palette ? new Uint32Array(cols*rows) : null;
   const shape=grid ? geometry(grid) : {cols:Math.min(8,cols),rows:Math.min(8,rows)};
   const sections=Array.from({length:shape.cols*shape.rows},()=>({pairs:0,changes:0}));
   const bucket=(pos,n,count,span,step)=>Math.min(count-1,Math.floor((pos+0.5)/n*(grid?span/step:count)));
@@ -119,8 +153,9 @@ export function confettiMap(rgba, cols, rows, grid) {
     const a=region[i], b=region[j];
     if (a<0 || b<0) return;
     const x=4*i, y=4*j;
-    const diff = Math.max(Math.abs(rgba[x]-rgba[y]),Math.abs(rgba[x+1]-rgba[y+1]),
-      Math.abs(rgba[x+2]-rgba[y+2])) >= 28 ? 1 : 0;
+    const diff = Number(shades ? shades[i]!==shades[j] :
+      Math.max(Math.abs(rgba[x]-rgba[y]),Math.abs(rgba[x+1]-rgba[y+1]),
+        Math.abs(rgba[x+2]-rgba[y+2])) >= 28);
     pairs++;
     changes+=diff;
     if (a===b) {
@@ -133,10 +168,11 @@ export function confettiMap(rgba, cols, rows, grid) {
     for (let x=0;x<cols;x++,i++) {
       const index=row*shape.cols+bucket(x,cols,shape.cols,grid?.width,grid?.stepX);
       region[i]=grid?.cells[index]===null || rgba[4*i+3]<255 ? -1 : index;
+      if (shades && region[i]>=0) shades[i]=nearestShade(rgba,4*i,palette);
       if (x) compare(i,i-1);
       if (y) compare(i,i-cols);
     }
   }
-  return {pairs,changes,sections,cols:shape.cols,rows:shape.rows,
+  return {pairs,changes,sections,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,
     widths:shape.widths || Array(shape.cols).fill(1), heights:shape.heights || Array(shape.rows).fill(1)};
 }

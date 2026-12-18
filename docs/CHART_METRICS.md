@@ -6,7 +6,12 @@ For each axis the app samples 79 lines and measures the colour difference betwee
 
 The smallest tile scoring within 90% of the best match must span 5–64 pixels per drill. At least half the variation on each axis must follow the repeat, with an edge peak near a tile boundary of at least 1.35 times the mean (1.6 below 10 pixels to reduce JPEG block artefacts). A comparable finer repeat rules out grouping multiple drills together. The limits are 16 or more drills per side, 400,000 cells and 16,384 source pixels per side. The app skips an image when those checks fail.
 
-A drill colour is the mean of nine samples in a 3 × 3 arrangement. A horizontal or vertical neighbour pair counts as visibly different if any averaged RGB channel differs by at least 28 on a 0–255 scale. This threshold is a heuristic. The percentage measures visible differences. The number of symbols, exact drill colours and time required cannot be inferred from it. Facets, compression and similar colours can bias the result. Regular textures can imitate a drill grid. Cropped or rescaled renders can fail detection.
+A drill colour is the mean of nine samples in a 3 × 3 arrangement. The same method applies to the overall figure and every section.
+
+- **Kit palette** uses the project’s existing drill list, including any swatches resolved from the local drill catalogue. Every entry must have a valid six-digit RGB value, with at least two distinct shades. Each sample takes the closest shade by squared RGB distance. Ties favour the lower RGB value. Identical swatches count once, even across finishes. A pair counts as a change when its matched shades differ.
+- **Visual estimate** applies to the whole picture if the list is missing, unreadable or lacks usable swatches. A horizontal or vertical neighbour pair counts as visibly different if any averaged RGB channel differs by at least 28 on a 0–255 scale.
+
+Both methods estimate colour changes from the render. The number of symbols, exact drill colours and time required cannot be inferred from it. Facets, compression and similar colours can bias the result. Regular textures can imitate a drill grid. Cropped or rescaled renders can fail detection.
 
 Cell centres determine membership in saved sections. Transparent samples and excluded sections contribute no pairs. The overall figure includes pairs across section boundaries. Each map tile only counts its internal pairs. Without saved sections, an 8 × 8 map divides the picture for display. The app saves no analysis or chart and changes no progress, sessions, or pace data.
 

@@ -3,7 +3,7 @@ import { renderPictures, profile, detectGrid, drillColours, confettiMap } from '
 export const fullPictures = project =>
   renderPictures(project, path => window.LogbookNative?.exists?.(path));
 
-function measure(image, grid) {
+function measure(image, grid, kitColours) {
   const w=image.naturalWidth, h=image.naturalHeight;
   if (!w || !h || Math.max(w,h)>16384) return null;
   const canvas=document.createElement('canvas');
@@ -22,7 +22,7 @@ function measure(image, grid) {
     if (!size) return null;
     const {cols,rows}=size;
     const colours=drillColours(read(cols*3,rows*3),cols,rows);
-    const map=confettiMap(colours,cols,rows,grid);
+    const map=confettiMap(colours,cols,rows,grid,kitColours);
     return {map,cols,rows};
   } finally {
     canvas.width=canvas.height=0;
@@ -41,7 +41,11 @@ function showMap(out,{map,cols,rows},saved) {
     const level=n<10?0:n<20?1:n<35?2:n<50?3:4;
     return `<span data-level="${level}" aria-label="${coord(i)}, ${n}%">${n}</span>`;
   }).join('');
-  out.innerHTML=`<h3>About ${pct(map)}% of neighbours look different</h3>
+  const method=map.paletteSize
+    ? `<strong>Kit palette</strong> · Each drill is matched to the nearest of ${map.paletteSize} saved shades.`
+    : '<strong>Visual estimate</strong> · Using the picture alone. Palette matching needs a swatch for every drill colour and at least two distinct shades.';
+  out.innerHTML=`<h3>About ${pct(map)}% of neighbours ${map.paletteSize?'match different shades':'look different'}</h3>
+    <p>${method}</p>
     <p>Estimated from a ${cols} × ${rows} drill grid. Check that the picture matches your kit.</p>
     ${busiest<0?'':`<p>${saved?'Your saved sections, in canvas order':'An 8 × 8 preview, in picture order'}. Higher numbers mean more visible colour changes (%). A dash means no comparison.</p>
       <div class="confetti-scroll"><div class="confetti-map" style="grid-template-columns:${tracks(map.widths)};grid-template-rows:${tracks(map.heights)};aspect-ratio:${cols}/${rows}">${cells}</div></div>
@@ -49,7 +53,7 @@ function showMap(out,{map,cols,rows},saved) {
     <p>Similar colours can blend together and sparkle can add contrast. This is a visual guide. It doesn’t change your progress or predicted finish.</p>`;
 }
 
-export function chartPage(root,bar,project) {
+export function chartPage(root,bar,project,kitColours) {
   const files=fullPictures(project);
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div>
     <div class="scroll pad stack" style="padding-block:16px 32px">
@@ -77,7 +81,7 @@ export function chartPage(root,bar,project) {
       try {
         await image.decode();
         if (token!==revision || !image.isConnected) return;
-        const result=measure(image,project.grid);
+        const result=measure(image,project.grid,kitColours);
         if (result?.map.pairs) return showMap(out,result,!!project.grid);
         if (result) {
           emptyGrid=true;
