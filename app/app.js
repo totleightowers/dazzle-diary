@@ -1,3 +1,4 @@
+import { readLegend, legendText } from './core/legend.js';
 import { inventory } from './spares.js';
 import { assigned } from './core/tags.js';
 import { picturePicker } from './pictures.js';
@@ -2097,7 +2098,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           <div class="swatches">${legend.colours.slice(0, 24).map(swatch).join('')}</div>
           <button class="btn ghost wide" style="margin-top:10px" data-go="#/p/${p.id}/colours">
             ${legend.colours.length > 24 ? `All ${legend.colours.length} drill colours` : 'The whole drill list'}</button>
-        </div>` : ''}
+        </div>` : `<button class="btn ghost" data-go="#/p/${p.id}/colours">Add a drill list</button>`}
 
         <div>
           <h3 class="label">Notes</h3>
@@ -2690,9 +2691,18 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
         ${h(p.title)} — <span class="tnum">${num(legend.colours.length)}</span> drill colours${
         legend.shape ? `, ${h(legend.shape)}` : ''}${p.drills ? `, ${p.drills_estimated ? '≈' : ''}${num(p.drills)} diamonds` : ''}.
         ${legend.totalDrills != null ? ` DAC design total: ${num(legend.totalDrills)} drills.` : ''}
-        ${legend.named ? '' : 'Diamond Art Club has not given this app its drill list yet, so the codes have no colours — the next sync fetches it.'}</p>
+        ${legend.named || p.local_legend ? '' : 'Diamond Art Club has not given this app its drill list yet, so the codes have no colours — the next sync fetches it.'}</p>
+      <details class="panel pad-in"><summary>${p.local_legend?'Edit your confirmed list':'Create a local drill list'}</summary>
+        <p>One code per line. Add optional columns with | in this order.</p>
+        <label>Code | Name | Symbol | System | Shape | Finish | Count
+          <textarea id="legend-text" class="fld" rows="7" placeholder="B5200 | White | X | DMC | Square | Standard | 85">${h(legendText(p.local_legend?.codes || []))}</textarea>
+        </label>
+        <p>Review every row. Saving replaces your local list and takes priority over shop data.</p>
+        <button class="btn primary" id="legend-save">Review and save</button>
+        ${p.local_legend?'<button class="btn ghost" id="legend-delete">Delete local list</button>':''}
+      </details>
       <button class="btn ghost" data-go="#/spares/${p.id}">Report a shortage or add spares</button>
-      ${p.colors && p.colors !== legend.colours.length ? `
+      ${!p.local_legend && p.colors && p.colors !== legend.colours.length ? `
       <p style="margin:8px 2px 0;font-size:12px;color:var(--ink-mute)">The listing says ${
         num(p.colors)} colours; Diamond Art Club’s list has ${num(legend.colours.length)}.</p>` : ''}
       ${groups.map(([label, list]) => `
@@ -2702,19 +2712,31 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
             ${c.hex ? `<i class="swatch-dot" style="background:${h(c.hex)}"></i>`
                     : `<span class="gem plain"><i></i></span>`}
             <span style="flex:1 1 auto;min-width:0;text-align:left">
-              <span class="drillcodeline tnum">${h(c.code)}</span>
+              <span class="drillcodeline tnum">${h(c.code)} ${h([c.symbol,c.system,c.shape].filter(Boolean).join(" · "))}</span>
               ${c.name ? `<span class="drillsub">${h(c.name)}</span>` : ''}
-              ${c.count != null ? `<span class="drillsub tnum">≈${num(c.count)} drills</span>` : ''}
+              ${c.count != null ? `<span class="drillsub tnum">${p.local_legend?'':'≈'}${num(c.count)} drills</span>` : ''}
             </span>
             ${c.others ? `<span class="drillshared tnum">in ${num(c.others)} more</span>` : ''}
           </button>`).join('')}</div>`).join('')}
       <p style="margin:18px 2px 0;font-size:11px;line-height:1.5;color:var(--ink-mute)">
-        Tap a colour to find your other kits that use it.${legend.at ? ` From Diamond Art Club, ${
+        Tap a colour to look up its code.${p.local_legend ? ' Manually entered and confirmed on '+h(dateText(p.local_legend.at.slice(0,10))) : `${legend.at ? ` From Diamond Art Club, ${
           dateText(legend.at.slice(0, 10))}.` : ''}
         Per-colour counts are approximate and exclude extra drills supplied with the kit.
-        Missing counts mean DAC has not published them or this list needs refreshing in Settings.</p>
+        Missing counts mean DAC has not published them or this list needs refreshing in Settings.`}</p>
     </div>
   </div>`;
+  const update = async remove=>{
+    try {
+      const text = document.getElementById('legend-text').value;
+      const message = remove ? 'Remove your local list and show any shop colours again?' :
+        'Confirm all '+readLegend(text).length+' rows after checking codes, symbols and counts?';
+      if (!confirm(message)) return;
+      await api('/projects/'+id+'/legend',{method:remove?'DELETE':'PUT',body:JSON.stringify({text,confirmed:true})});
+      render();
+    } catch(e) { toast(e.message); }
+  };
+  document.getElementById('legend-save').onclick=()=>update(false);
+  if (p.local_legend) document.getElementById('legend-delete').onclick=()=>update(true);
 });
 
 route(/^#\/spares(?:\/(\d+))?$/, async id => inventory($out,Number(id),topbar,h,toast,render));
