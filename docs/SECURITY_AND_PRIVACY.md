@@ -430,3 +430,5 @@ Do not include a real backup, personal photo, signing key or other sensitive mat
 ## Generated shares
 
 The trusted page can request sharing recap text or a PNG. The private cache provider grants read access to a single randomly named file via Android’s chooser. It accepts only generated filenames and read mode. Files expire after 24 hours and are cleared on the next launch or file share. Cancelling the chooser can leave that private cache entry until cleanup. Receiving apps may keep copies. See [Android secure file sharing](https://developer.android.com/training/secure-file-sharing).
+
+The catalogue uses the same expiring provider with a fixed HTML filename and MIME type. The preview is sandboxed. Generated markup escapes project text, embeds only locally re-encoded JPEGs and restricts active content with a content security policy. Share only after reviewing the selected fields.

@@ -309,6 +309,7 @@ img { max-width: 100%; display: block; }
 .btn.danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-line); }
 .btn.square { width: 50px; padding: 0; flex: 0 0 auto; }
 .btn.wide { width: 100%; }
+.btn[hidden] { display: none; }
 .btn[disabled] { background: var(--sunken); color: var(--ink-mute); border-color: transparent; }
 .btn.dashed { background: var(--surface); border: 1.5px dashed oklch(0.85 0.010 75); color: var(--ink-mute); }
 
@@ -1108,3 +1109,12 @@ select.fld {
 .section-map button {border:1px solid var(--surface);background:#ffffffb8;color:#231b22;font-size:12px;min-height:44px}
 .section-map button[data-fill="100"] {background:#21574bdb;color:white}
 .section-map button[data-fill="blank"] {background:#333c;color:white}
+
+/* In a vertical scroller, leave the controls touch-sized. The primary button's
+   flexible width is for horizontal action bars. */
+.scroll.stack > .btn, .scroll.stack > .fld, .scroll.stack > input,
+.scroll.stack > .tool-actions, .scroll.stack > .panel { flex: 0 0 auto; }
+.scroll.stack > .btn, .tool-actions > .btn { min-height: 48px; height: auto; padding-block: 9px; }
+.tool-actions > label { display:inline-flex; align-items:center; gap:6px; min-height:40px; }
+.panel > summary { padding-block: 6px; cursor:pointer; }
+.tool-actions input[type="checkbox"] { accent-color:var(--accent); width:18px; height:18px; }

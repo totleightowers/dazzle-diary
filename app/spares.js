@@ -11,7 +11,7 @@ export async function inventory(root,projectId,topbar,h,toast,render) {
     r.location,projects.find(p=>p.id===r.project_id)?.title].filter(Boolean).join(' · '));
   root.innerHTML = `<div class="screen reading">
     <div class="topbar">${topbar('Spare drills',{back:project?'#/p/'+project.id:'#/settings',sub:true})}</div>
-    <div class="scroll pad stack">
+    <div class="scroll pad stack" style="padding-block:16px 32px">
       <details class="panel pad-in" id="stock-entry" ${project?'open':''}>
         <summary>Add or edit stock and shortages</summary>
         <div class="tool-fields">

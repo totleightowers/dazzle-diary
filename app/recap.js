@@ -36,7 +36,7 @@ export async function showRecap(root,period,bar,today,toast) {
   const [s,projects]=await Promise.all([api('/summary?year='+period.slice(0,4)+'&month='+period.slice(5)),api('/projects')]);
   const get=id=>document.getElementById(id);
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div>
-    <div class="scroll pad stack"><p>Choose what to include from finished paintings. Preview up to three titles or pictures. Spending covers purchases in the period.</p>
+    <div class="scroll pad stack" style="padding-block:16px 32px"><p>Choose what to include from finished paintings. Preview up to three titles or pictures. Spending covers purchases in the period.</p>
       <div id="recap-options" class="tool-actions">${['favourites','spend','titles','pictures'].map(k=>
         `<label><input type="checkbox" id="recap-${k}"> ${k}</label>`).join('')}</div>
       <img id="poster" alt="Recap preview" style="width:100%;max-width:440px" hidden>

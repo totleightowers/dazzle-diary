@@ -5,7 +5,7 @@ import {applyStatus} from './core/status.js';
 export async function showQueue(root,bar,h,today,refresh,toast) {
   const [list,projects,estimates,challenges]=await Promise.all(['/queue','/projects','/pace','/challenges'].map(path=>api(path)));
   const choices=projects.filter(p=>available(p) && !list.some(x=>x.id===p.id));
-  root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div><div class="scroll pad stack">
+  root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div><div class="scroll pad stack" style="padding-block:16px 32px">
     <div class="panel pad-in"><div class="tool-fields">
     <label>Hours per week<input id="queue-week" type="number" min="0.1" max="168" step="any" value="${h(localStorage.getItem('weekly'))}"></label>
     <label>Next project<select id="queue-kit">${choices.map(p=>`<option value="${p.id}">${h(p.title)}</option>`).join('')}</select></label></div>
