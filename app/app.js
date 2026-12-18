@@ -1,3 +1,4 @@
+import { chooseExisting } from './import-link.js';
 import { isOwned } from './core/ownership.js';
 import { chartPage, fullPictures } from './chart.js';
 import { comparePage } from './compare.js';
@@ -3028,7 +3029,7 @@ function paintImportPick(state) {
         xlsx ? { method: 'POST', headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
                  body: bytes.buffer }
              : { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: new TextDecoder().decode(bytes) });
-      S.importSel = new Set(S.importPreview.kits.filter((k) => !k.duplicate).map((k) => k.key));
+      S.importSel = new Set(S.importPreview.kits.filter((k) => !k.duplicate && !k.reviewMatch).map((k) => k.key));
       S.importTab = 'new';
       paintImportReview();
     } catch (e) {
@@ -3159,12 +3160,11 @@ const importRow = (r) => {
           <img src="${h(sized(r.cover, 120))}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : ''}
       <span style="flex:1 1 auto;min-width:0;text-align:left">
         <span style="display:block;font-family:var(--serif);font-weight:600;font-size:15px;line-height:1.25">${h(r.title)}${
-          r.qty > 1 ? ` <span class="tnum" style="font-family:var(--sans);font-size:12px;color:var(--ink-mute)">\u00d7${r.qty}</span>` : ''}</span>
+          r.qty > 1 ? ` <span class="tnum" style="font-family:var(--sans);font-size:12px;color:var(--ink-mute)">Copy ${r.copy} of ${r.qty}</span>` : ''}</span>
         <span style="display:block;margin-top:2px;font-size:11px;color:var(--ink-mute)" class="tnum">${
-          h(r.status === 'received' ? 'Received' : 'Not received')}${r.artist ? ' · ' + h(r.artist) : ''}${
+          h(r.duplicate ? r.loggedTitle+' · '+statusOf(r.loggedStatus).label : r.status === 'received' ? 'Received' : 'Not received')}${r.artist ? ' · ' + h(r.artist) : ''}${
           r.drills ? ' · ' + num(r.drills) : ''}${
-          /* one of two bought in one order is priced as one, and logged once */
-          r.qty > 1 && r.price != null ? ` \u00b7 ${money(r.price, r.currency)} each` : ''}</span>
+          r.qty > 1 && r.price != null ? ` \u00b7 ${money(r.price, r.currency)}` : ''} · ${h(r.orderRef)}</span>
       </span>
     </button>
     ${r.duplicate
@@ -3173,7 +3173,9 @@ const importRow = (r) => {
                  style="background:${badge[1]};color:${badge[2]}"
                  aria-label="Choose which canvas this is">${badge[0]}
           ${svg('chev', 10, 2.6)}</button>`}
-  </div>`;
+  </div>${r.duplicate?'':`<div class="tool-actions">
+    <button class="chip" data-act="linkexisting" data-k="${h(r.key)}">Match existing painting</button>
+    ${r.reviewMatch?'<span>Possible match. Select to add a separate copy.</span>':''}</div>`}`;
 };
 
 /** Painting progress and a later transfer can both be true. */
@@ -3213,7 +3215,7 @@ function paintChooser() {
       <div class="pad" style="padding-bottom:12px">
         <h2 style="font-size:20px">Which one did you buy?</h2>
         <p style="margin:6px 0 0;font-size:13px;color:var(--ink-mute)">
-          Your order just says &ldquo;${h(r.rawTitle)}&rdquo;, and ${r.alternatives.length} products share that name.</p>
+          Your order just says &ldquo;${h(r.rawTitle)}&rdquo;, and you can choose a different listing here.</p>
       </div>
       <div class="pad" style="padding-bottom:10px">
         <div class="search">
@@ -4607,6 +4609,10 @@ async function handleClick(e) {
     applyTheme(el.dataset.k);
     render();
   }
+  else if (act === 'linkexisting') {
+    const kit=S.importPreview.kits.find(k=>k.key===el.dataset.k);
+    if (kit && !kit.duplicate) await chooseExisting(S,kit,paintImportReview,h,statusOf,toast);
+  }
   else if (act === 'choose') {
     S.chooserFor = S.importPreview.kits.find(k => k.key === el.dataset.k);
     paintChooser();
@@ -4999,7 +5005,7 @@ window.__dacOrdersDone = async (text) => {
       headers: { 'Content-Type': 'application/json' }, body: text });
     S.importShop = 'dac';
     S.importPreview = preview;
-    S.importSel = new Set(preview.kits.filter(k => !k.duplicate).map(k => k.key));
+    S.importSel = new Set(preview.kits.filter(k => !k.duplicate && !k.reviewMatch).map(k => k.key));
     S.importTab = 'new';
     if (location.hash === '#/import') paintImportReview(); else go('#/import');
   } catch (e) { toast(e.message || 'Could not read DAC orders'); render(); }

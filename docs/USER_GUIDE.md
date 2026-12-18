@@ -540,6 +540,12 @@ The importer:
 
 Order records and imported files stay on your device. There is no Dazzle Diary service receiving them.
 
+### A painting already in the logbook
+
+In **Review import**, check **Logged** first. A matching listing can identify a painting even after the shop changes its name. Under **New**, choose **Match existing painting**, search by title or artist and confirm the specific copy. This saves the link straight away. Your title, dates, completion, rating, sessions, photos and price stay as they are. Filling blanks and correcting prices are separate actions under Logged.
+
+Copies on an order are listed individually. Check the shop, order number and shape when you own several copies. Select another copy to import it separately.
+
 ### Ambiguous titles
 
 Some shops sell multiple products with the same or similar title.

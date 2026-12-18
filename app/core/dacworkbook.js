@@ -114,6 +114,8 @@ export function parseDacWorkbook(book) {
       for (const l of lines) if (l.paidLine != null)
         l.paid = round2((l.paidLine + extra * l.paidLine / itemsTotal) / l.qty);
     }
+    for (const l of lines) if (l.qty>1 && l.paidLine!=null)
+      l.totalCents=Math.round(100*(l.paidLine + (itemsTotal>0 ? extra*l.paidLine/itemsTotal : 0)));
     const refunds = num(cell(O, row, 'Refunds')) || 0;
     orders.push({
       ref,
