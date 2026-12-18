@@ -1,3 +1,4 @@
+import { inventory } from './spares.js';
 import { assigned } from './core/tags.js';
 import { picturePicker } from './pictures.js';
 import { finishDate } from './core/pace.js';
@@ -2089,6 +2090,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
             Use the shop\u2019s image as the cover</button>` : ''}
         </div>
 
+        <button class="btn ghost wide" data-go="#/spares/${p.id}">${p.status==='completed'?'Record leftovers':'Spare drills and shortages'}</button>
         ${legend.colours && legend.colours.length ? `
         <div>
           <h3 class="label">Drill colours · ${legend.colours.length}</h3>
@@ -2689,6 +2691,7 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
         legend.shape ? `, ${h(legend.shape)}` : ''}${p.drills ? `, ${p.drills_estimated ? '≈' : ''}${num(p.drills)} diamonds` : ''}.
         ${legend.totalDrills != null ? ` DAC design total: ${num(legend.totalDrills)} drills.` : ''}
         ${legend.named ? '' : 'Diamond Art Club has not given this app its drill list yet, so the codes have no colours — the next sync fetches it.'}</p>
+      <button class="btn ghost" data-go="#/spares/${p.id}">Report a shortage or add spares</button>
       ${p.colors && p.colors !== legend.colours.length ? `
       <p style="margin:8px 2px 0;font-size:12px;color:var(--ink-mute)">The listing says ${
         num(p.colors)} colours; Diamond Art Club’s list has ${num(legend.colours.length)}.</p>` : ''}
@@ -2714,6 +2717,8 @@ route(/^#\/p\/(\d+)\/colours$/, async (id) => {
   </div>`;
 });
 
+route(/^#\/spares(?:\/(\d+))?$/, async id => inventory($out,Number(id),topbar,h,toast,render));
+
 /* ========================================================== #/colours
    Which of your kits holds this drill? Works offline, from colour lists
    borrowed from a DAC account. By code (310, B5200) or by name (black). */
@@ -2724,6 +2729,7 @@ route(/^#\/colours$/, async () => {
   <div class="screen reading">
     <div class="topbar">
       ${topbar('Find a drill', { back: '#/settings', sub: true })}
+      <button class="chip" data-go="#/spares">Spare stock and shortages</button>
       <div class="search">
         ${svg('search', 18)}
         <input id="cq" value="${h(q0)}" placeholder="A code like 310, or a colour like black"
@@ -3859,6 +3865,7 @@ route(/^#\/settings$/, async () => {
             </span>
           </div>
           <div style="display:flex;gap:8px;padding:8px 0">
+            <button class="chip" data-go="#/spares">Spare drills</button>
             ${drills.legends ? `<button class="btn ghost" style="flex:1 1 auto;height:40px;font-size:13px"
                     data-go="#/colours">Find a drill</button>` : ''}
             <button class="btn ghost" style="flex:1 1 auto;height:40px;font-size:13px"
@@ -4434,7 +4441,7 @@ async function handleClick(e) {
         .map(({ sections, summary, ...c }) => c);
       const json = JSON.stringify({ version: 4, exportedAt: new Date().toISOString(),
                                     projects, photos, sessions, progress, covers, prefs, legends, drills,
-                                    challenges, tags:await api('/tags') });
+                                    challenges, spares:await api('/spares'), tags:await api('/tags') });
       const blob = new Blob([json], { type: 'application/json' });
       say('Writing the file…');
       const where = await saveToPhone('dazzle-diary-backup.json', blob);

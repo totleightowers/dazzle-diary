@@ -78,3 +78,22 @@ export async function replaceShop(shopId, rows) {
     tx.onerror = () => bad(tx.error);
   });
 }
+
+/** Read and replace a single meta record inside one read-write transaction. */
+export async function updateMeta(key, transform) {
+  const db = await open();
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction('meta','readwrite');
+    const store = tx.objectStore('meta');
+    const request = store.get(key);
+    let next;
+    request.onsuccess = () => {
+      try {
+        next = transform(request.result);
+        store.put(next,key);
+      } catch (e) { reject(e); }
+    };
+    tx.oncomplete = () => resolve(next);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
