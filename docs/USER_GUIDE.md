@@ -843,3 +843,7 @@ Tap a section to apply the selected percentage or mark it blank. Undo and Reset 
 ## Work left
 
 Open **Work left** on a project. Dazzle divides positive drill changes by total time logged on the same project and days, skipping days over 12 hours. It needs three timed days and at least an hour. Otherwise it checks completed kits of the same known shape. Corrections, unlogged time and estimates can affect accuracy. Enter hours per week for a possible finish date from today. The weekly budget stays on this device. The monthly stash forecast is separate.
+
+## Check a picture
+
+In Browse, choose **Check a picture**. Optionally trim screenshot edges before selecting a file. This compares light and dark details with saved covers and gallery pictures, including wishlist projects. The short list is a hint only. Missing pictures, similar patterns and crops can mislead. Browse still uses shop and product identifiers for exact listing matches. Only derived fingerprints of cached files are saved locally. Your query is discarded. This first version uses the photo picker.
