@@ -737,7 +737,9 @@ Most settings apply immediately.
 
 Go to **Settings → Your data → Create a full backup**.
 
-The backup is written to Downloads as:
+Keep the app open until it confirms the save and shows the number of photos. Each full-size photo and personal cover adds to the space required. If the app reports an error, keep your previous backup and check the available storage and any picture named in the message.
+
+On Android 10 and later the file goes to Downloads. On earlier Android versions choose a location when prompted. The default filename is
 
 ```text
 dazzle-diary-backup.json
