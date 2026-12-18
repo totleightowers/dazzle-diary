@@ -3881,6 +3881,8 @@ route(/^#\/settings$/, async () => {
       try {
         const res = await api('/restore', { method: 'POST', body: await f.text() });
         const bits = [`${res.added} added`];
+        if (res.ambiguous?.length) bits.push('Kept separate for review — '+res.ambiguous.join(', '));
+        if (res.sessions) bits.push(res.sessions+' sessions added');
         if (res.updated) bits.push(`${res.updated} updated (${res.fieldsChanged} fields)`);
         if (res.progress) bits.push(`${res.progress} progress entries`);
         if (res.skipped) bits.push(`${res.skipped} unchanged`);
@@ -4515,6 +4517,7 @@ async function handleClick(e) {
          Shop covers are left out and re-fetched on restore — they are the one
          part a catalogue sync can rebuild exactly. */
       say('Collecting projects…');
+      await api('/backup/ids',{method:'POST'});
       const projects = await api('/projects');
       const b64 = async (blob) => {
         const buf = new Uint8Array(await blob.arrayBuffer());
