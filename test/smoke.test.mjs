@@ -1347,7 +1347,7 @@ test('everything the app keeps is either in the backup or rebuilt by a sync', ()
     sessionsMigrated: 'a one-off migration flag',
     dacSection: 'the name of the bit of a DAC page that holds the colours; learnt again on the next fetch'
   };
-  const CARRIED = { spares: /spares:await api\('\/spares'\)/, prefs: /prefs/, legends: /legends/, drills: /drills/, challenges: /challenges/ };
+  const CARRIED = { queue: /queue:await api\('\/queue'\)/, spares: /spares:await api\('\/spares'\)/, prefs: /prefs/, legends: /legends/, drills: /drills/, challenges: /challenges/ };
   for (const k of new Set(keys))
     assert.ok(REBUILT_META[k] || CARRIED[k]?.test(backup),
               `meta.${k} is neither backed up nor listed as something a sync rebuilds`);

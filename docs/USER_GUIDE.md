@@ -873,3 +873,7 @@ In Summary pick a year or month and choose **Preview recap**. Recorded totals us
 ## Pausing a session
 
 Pause and resume the timer from the project. Breaks stay excluded when you leave the app. A second project cannot replace a running or paused timer. Stop saves active time on the day you stop. At 12 active hours, or if the clock goes backwards, review the minutes and save, resume or discard. You can set the review threshold from 1 to 24 hours before stopping. Edit logged minutes to correct a session later. As before, live timers stay on this device and backups include saved sessions.
+
+## Painting queue
+
+Open Painting queue on a project or under Logbook filters. Add kits, move them with the buttons or drag them, then set optional start and finish constraints. A weekly budget is shared with Work left on this device. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown. Finished and unavailable kits stay visible but take no time. Removing a plan doesn’t change the project. Only **Start now** changes its status. Challenge dates and results still follow actual activity. Backups append missing plans in order.
