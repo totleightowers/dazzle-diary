@@ -30,6 +30,8 @@
  * `top` and `bottom` name the two ends a rank can be taken from.
  */
 export const FIELDS = {
+  tags: { label: 'Tag', kind: 'list' },
+  location: { label: 'Storage location', kind: 'list' },
   artist:  { label: 'Artist', kind: 'list' },
   title:   { label: 'Title', kind: 'list' },
   shop:    { label: 'Shop', kind: 'list' },
@@ -224,8 +226,8 @@ function holds(cond, p, view) {
   }
   if (F.kind === 'list') {
     if (!cond.vals.length) return true;           // not filled in yet: it rules nothing out
-    const mine = key(p[cond.f]);
-    const hit = cond.vals.some((v) => key(v) === mine);
+    const mine = cond.f === 'tags' ? (p.tags || []).map(key) : [key(p[cond.f])];
+    const hit = cond.vals.some((v) => mine.includes(key(v)));
     return cond.not ? !hit : hit;
   }
   const v = numberFor(cond.f, p, view);

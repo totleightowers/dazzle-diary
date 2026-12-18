@@ -1,3 +1,4 @@
+import { assigned } from './core/tags.js';
 import { picturePicker } from './pictures.js';
 import { finishDate } from './core/pace.js';
 import { wireSections } from './sections.js';
@@ -623,6 +624,7 @@ async function render() {
 
 /* ==================================================================== #/ */
 async function loadLogbook() {
+  S.tags = await api('/tags');
   const [projects, meta, challenges] = await Promise.all([api('/projects'), api('/state'),
     S.mode === 'challenges' ? api('/challenges') : null]);
   S.projects = projects; S.meta = meta;
@@ -873,7 +875,7 @@ const lbNeedsList = () => {
 /** How many of the extra filters are on — for the badge, and for "Clear all". */
 const lbActive = () => {
   const f = S.lb;
-  return (f.artist ? 1 : 0) + (f.shop ? 1 : 0) + (f.shape ? 1 : 0) + (f.size ? 1 : 0)
+  return (f.tags ? 1 : 0) + (f.location ? 1 : 0) + (f.artist ? 1 : 0) + (f.shop ? 1 : 0) + (f.shape ? 1 : 0) + (f.size ? 1 : 0)
        + (f.rating ? 1 : 0) + (f.gaps ? 1 : 0) + (f.sort !== 'recent' ? 1 : 0)
        + (f.drills.length ? 1 : 0) + (f.family ? 1 : 0) + (f.finish ? 1 : 0) + (f.ncol ? 1 : 0);
 };
@@ -928,8 +930,10 @@ function logbookGroups() {
   };
   const match = (p) =>
     colourOk(p) &&
+    (!f.tags || p.tags?.includes(f.tags)) && (!f.location || p.location === f.location) &&
     (S.filter === 'all' || p.status === S.filter) &&
-    (!q || p.title.toLowerCase().includes(q) || (p.artist || '').toLowerCase().includes(q)) &&
+    (!q || p.title.toLowerCase().includes(q) || (p.artist || '').toLowerCase().includes(q)
+      || (p.location || '').toLowerCase().includes(q) || assigned(p,S.tags).some(t=>t.name.toLowerCase().includes(q))) &&
     (!f.artist || artistKey(p.artist) === artistKey(f.artist)) &&
     (!f.shop || p.shop === f.shop) &&
     (!f.shape || p.shape === f.shape) &&
@@ -981,6 +985,9 @@ function logbookFilters() {
     </div>
     ${row('Shop', shops.length > 1
       ? shops.map((sh) => chip('lbshop', sh.id, sh.name, f.shop === sh.id, sh.id)).join('') : '')}
+    ${row('Tag', S.tags.map(t=>chip('lbtags',h(t.id),t.name,f.tags===t.id)).join(''))}
+    ${row('Location', [...new Set(S.projects.map(p=>p.location).filter(Boolean))].map(x=>chip('lblocation',h(x),x,f.location===x)).join(''))}
+    <button class="chip" data-go="#/tags">Manage tags</button>
     ${row('Drill shape', ['Round', 'Square'].map((sh) => chip('lbshape', sh, sh, f.shape === sh)).join(''))}
     ${row('Canvas size (longest edge)', SIZE_BUCKETS.map((b) => chip('lbsize', b.k, b.label, f.size === b.k)).join(''))}
     ${row('Rating', RATINGS.map((r) => chip('lbrating', r.k, r.label, f.rating === r.k)).join(''))}
@@ -1102,7 +1109,7 @@ function paintLogbook() {
       ${modeSwitch()}
       <div class="search">
         ${svg('search', 18)}
-        <input id="q" value="${h(S.q)}" placeholder="Search by title or artist" autocomplete="off">
+        <input id="q" value="${h(S.q)}" placeholder="Search title, artist, tag or location" autocomplete="off">
         ${S.q ? `<button class="iconbtn" data-act="clearq" aria-label="Clear"><span class="clear">${svg('close', 12, 2.6)}</span></button>` : ''}
       </div>
       <div class="chiprow statusrow">${chips.map((c) => `
@@ -1330,6 +1337,7 @@ const CH = { key: null, id: null, draft: null, edit: null, adding: null, preset:
              picksOpen: false, find: '', pfind: '', preview: null };
 
 route(/^#\/challenge\/(new|\d+)$/, async (which) => {
+  S.tags = await api('/tags');
   S.projects = await api('/projects');
   // arriving from somewhere else starts afresh; a repaint of this screen does not
   if (CH.key !== which || painted !== location.hash) {
@@ -1347,11 +1355,13 @@ async function chRefresh() {
   });
 }
 
-const chValName = (f, v) => (f === 'shop' ? (shopById(v) || {}).name || v : v);
+const chValName = (f, v) => f === 'tags' ? S.tags.find(t=>t.id===v)?.name || 'Removed tag' : (f === 'shop' ? (shopById(v) || {}).name || v : v);
 const ownedKits = () => S.projects.filter((p) => p.status !== 'wishlist');
 
 /** What can be tapped for a field: [stored value, what it is called]. */
 function chOptions(f) {
+  if (f === 'tags') return S.tags.map(t=>[t.id,t.name]);
+  if (f === 'location') return [...new Set(ownedKits().map(p=>p.location).filter(Boolean))].map(x=>[x,x]);
   if (f === 'artist') return lbArtists().map(([, name]) => [name, name]);
   if (f === 'shop') return lbShops().map((sh) => [sh.id, sh.name]);
   if (f === 'shape') return [['Round', 'Round'], ['Square', 'Square']];
@@ -1392,7 +1402,7 @@ function chEditor(cond) {
         <button data-act="cbnot" data-k="1" aria-pressed="${!!cond.not}">is not</button>
       </div>
       ${chOptions(cond.f).length > 12 ? `<input class="fld" id="chfind" value="${h(CH.find)}"
-        placeholder="Search ${cond.f === 'title' ? 'titles' : 'artists'}" autocomplete="off">` : ''}
+        placeholder="Search ${h(F.label)}" autocomplete="off">` : ''}
       <div class="chvals" id="chvals">${chValueChips(cond)}</div>
       <p class="chhint">Select one or more.</p>`;
   } else if (F.kind === 'date') {
@@ -1763,10 +1773,32 @@ async function challengeTap(act, el) {
   return true;
 }
 
+route(/^#\/tags(?:\/(\d+))?$/, async id => {
+  const tags = await api('/tags');
+  $out.innerHTML = `<div class="screen reading"><div class="topbar">
+    ${topbar('Manage tags',{back:id?'#/p/'+id:'#/',sub:true})}</div>
+    <div class="scroll pad stack">${[{name:''},...tags].map((t,i)=>`<div class="panel pad-in">
+      <input class="fld" maxlength="60" id="tag-${i}" placeholder="New tag" aria-label="Tag name" value="${h(t.name)}">
+      <div class="tool-actions"><button class="btn primary" data-save-tag="${i}">${i?'Rename':'Create tag'}</button>
+      ${i?`<button class="btn ghost" data-del-tag="${i}">Delete</button>`:''}</div></div>`).join('')}</div></div>`;
+  for (const b of document.querySelectorAll('[data-save-tag],[data-del-tag]')) b.onclick = async () => {
+    const remove = !!b.dataset.delTag, i = Number(b.dataset.saveTag || b.dataset.delTag);
+    const id = tags[i-1]?.id;
+    if (remove && !confirm('Detach this tag from every project and delete the tag?')) return;
+    b.disabled = true;
+    try {
+      await api('/tags',{method:remove?'DELETE':'POST',body:JSON.stringify({id,name:document.getElementById('tag-'+i).value})});
+      if (remove && S.lb.tags===id) S.lb.tags=null;
+      render();
+    } catch(e) { b.disabled=false; toast(e.message); }
+  };
+});
+
 /* =============================================================== #/p/:id */
 route(/^#\/p\/(\d+)$/, async (id) => {
   const [p, estimates] = await Promise.all([api('/projects/' + id), api('/pace?id=' + id)]);
   const estimate = estimates[id];
+  const tags = await api('/tags');
   /* A cover is cached the first time a project uses one, and that can fail —
      no connection, a shop that has moved its pictures. Rather than show a
      blank hero, borrow the listing's own image until the cache catches up. */
@@ -1884,6 +1916,14 @@ route(/^#\/p\/(\d+)$/, async (id) => {
         </div>` : ''}
         ${p.status !== 'wishlist' || p.grid ? '<div id="sections" class="panel pad-in"></div>' : ''}
 
+        <details class="panel pad-in">
+          <summary>Tags and storage · ${h([...assigned(p,tags).map(t=>t.name),p.location].filter(Boolean).join(' · ') || 'Edit')}</summary>
+          <div class="tool-actions">${tags.map(t=>`<label><input type="checkbox" data-tag="${h(t.id)}"
+            ${p.tags?.includes(t.id)?'checked':''}> ${h(t.name)}</label>`).join('')}</div>
+          <label>Storage location<input class="fld" id="storage" value="${h(p.location)}" maxlength="120"></label>
+          <div class="tool-actions"><button class="btn primary" id="save-tags">Save</button>
+            <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
+        </details>
         ${estimate && p.status !== 'abandoned' ? `<details class="panel pad-in" id="pace">
           <summary>Work left · ${estimate.hours == null ? 'Pace unknown' :
             estimate.hours === 0 ? 'Finished' : num(Math.ceil(estimate.hours * 10) / 10) + ' hours estimated'}</summary>
@@ -2077,6 +2117,11 @@ route(/^#\/p\/(\d+)$/, async (id) => {
   };
 
   wireSections(p, render, toast);
+  document.getElementById('save-tags').onclick = async () => {
+    const tags = [...document.querySelectorAll('[data-tag]')].filter(x=>x.checked).map(x=>x.dataset.tag);
+    await api('/projects/'+id,{method:'PATCH',body:JSON.stringify({tags,location:document.getElementById('storage').value.trim()})});
+    render();
+  };
   const weekly = document.getElementById('weekly');
   if (weekly && estimate?.rate) {
     weekly.value = localStorage.getItem('weekly') || '';
@@ -4312,6 +4357,11 @@ async function handleClick(e) {
     forgetScroll('#/');
     go('#/');
   }
+  else if (act === 'lbtags' || act === 'lblocation') {
+    const key = act.slice(2);
+    S.lb[key] = S.lb[key] === el.dataset.k ? null : el.dataset.k;
+    repaintLogbook();
+  }
   else if (act === 'lbshop' || act === 'lbshape' || act === 'lbsize'
            || act === 'lbrating' || act === 'lbgaps' || act === 'lbsort') {
     const f = S.lb, k = el.dataset.k;
@@ -4384,7 +4434,7 @@ async function handleClick(e) {
         .map(({ sections, summary, ...c }) => c);
       const json = JSON.stringify({ version: 4, exportedAt: new Date().toISOString(),
                                     projects, photos, sessions, progress, covers, prefs, legends, drills,
-                                    challenges });
+                                    challenges, tags:await api('/tags') });
       const blob = new Blob([json], { type: 'application/json' });
       say('Writing the file…');
       const where = await saveToPhone('dazzle-diary-backup.json', blob);
