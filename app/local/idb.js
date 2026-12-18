@@ -97,3 +97,27 @@ export async function updateMeta(key, transform) {
     tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
+
+// The timer and session move together, even if the app closes during Stop.
+export async function finishTimer(decide) {
+  const db=await open();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(['meta','sessions'],'readwrite');
+    const meta=tx.objectStore('meta');
+    const request=meta.get('timer');
+    let result, saved;
+    request.onsuccess=()=>{
+      try {
+        const timer=request.result;
+        const decision=decide(timer);
+        if (!decision || decision.review) { result=decision; return; }
+        const now=new Date().toISOString();
+        result={project_id:timer.project_id,minutes:decision.minutes};
+        saved=tx.objectStore('sessions').put({...result,note:null,on:now.slice(0,10),created_at:now});
+        meta.delete('timer');
+      } catch (e) { tx.abort?.(); reject(e); }
+    };
+    tx.oncomplete=()=>resolve(saved ? {...result,id:saved.result} : result);
+    tx.onabort=tx.onerror=()=>reject(tx.error);
+  });
+}

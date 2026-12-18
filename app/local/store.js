@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { transition, stop } from '../core/timer.js';
 import { readLegend } from '../core/legend.js';
 import { adjust, mergeStock } from '../core/spares.js';
 import { assigned, mergeTags, label, tagKey } from '../core/tags.js';
@@ -1178,6 +1179,7 @@ export async function localApi(path, opts = {}) {
       await idb.updateMeta('spares',(s=emptyStock)=>({...s,revision:s.revision+1,rows:s.rows
         .filter(r=>r.kind!=='need' || r.project_id!==id)
         .map(r=>r.project_id===id ? {...r,project_id:null} : r)}));
+      if ((await idb.get('meta','timer'))?.project_id === id) await idb.del('meta','timer');
       await idb.del('projects', id);
       // a kit picked into a challenge by hand goes with it, or the count is wrong
       const challenges = (await idb.get('meta', 'challenges')) || [];
@@ -1361,6 +1363,14 @@ export async function localApi(path, opts = {}) {
   }
 
   const ds = p.match(/^\/sessions\/(\d+)$/);
+  if (ds && m === 'PATCH') {
+    const row=await idb.get('sessions',Number(ds[1]));
+    const minutes=Number(json().minutes);
+    if (!row || !Number.isSafeInteger(minutes) || minutes<1) throw new Error('Enter positive whole minutes.');
+    await idb.put('sessions',{...row,minutes});
+    await recountHours(row.project_id);
+    return {ok:true};
+  }
   if (ds && m === 'DELETE') {
     const row = await idb.get('sessions', Number(ds[1]));
     if (row) { await idb.del('sessions', row.id); await recountHours(row.project_id); }
@@ -1433,25 +1443,26 @@ export async function localApi(path, opts = {}) {
       const id = Number(b.project_id);
       const row = await idb.get('projects', id);
       if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
-      const timer = { project_id: id, title: row.title, started_at: nowIso() };
-      await idb.put('meta', timer, 'timer');
-      return timer;
+      return idb.updateMeta('timer', current=>{
+        if (current) throw new Error('Stop the timer on '+current.title+' first.');
+        const start=nowIso();
+        return {project_id:id,title:row.title,started_at:start,state:'running',active_ms:0,active_start:start};
+      });
     }
     if (m === 'DELETE') { await idb.del('meta', 'timer'); return { ok: true }; }
   }
 
+  if (p === '/timer/pause' || p === '/timer/resume')
+    return idb.updateMeta('timer', t=>transition(t,p.split('/').pop()));
+
   if (p === '/timer/stop' && m === 'POST') {
-    const timer = await idb.get('meta', 'timer');
-    if (!timer) throw Object.assign(new Error('No timer is running.'), { status: 400 });
-    await idb.del('meta', 'timer');
-    const minutes = Math.max(1, Math.round((Date.now() - Date.parse(timer.started_at)) / 60000));
-    const sid = await idb.put('sessions', {
-      project_id: timer.project_id, minutes, note: null,
-      on: nowIso().slice(0, 10), created_at: nowIso()
-    });
-    await recountHours(timer.project_id);
-    await startedByWorkingOnIt(timer.project_id);
-    return { id: sid, minutes, project_id: timer.project_id };
+    const result=await idb.finishTimer(t=>stop(t,json()));
+    if (!result) return {alreadyStopped:true};
+    if (!result.review) {
+      await recountHours(result.project_id);
+      await startedByWorkingOnIt(result.project_id);
+    }
+    return result;
   }
 
   const dp = p.match(/^\/photos\/(\d+)$/);
