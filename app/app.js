@@ -1,3 +1,4 @@
+import { elapsed } from './core/timer.js';
 import { showRecap } from './recap.js';
 import { readLegend, legendText } from './core/legend.js';
 import { inventory } from './spares.js';
@@ -1801,6 +1802,7 @@ route(/^#\/tags(?:\/(\d+))?$/, async id => {
 route(/^#\/p\/(\d+)$/, async (id) => {
   const [p, estimates] = await Promise.all([api('/projects/' + id), api('/pace?id=' + id)]);
   const estimate = estimates[id];
+  S.timer = await api('/timer');
   const tags = await api('/tags');
   /* A cover is cached the first time a project uses one, and that can fail —
      no connection, a shop that has moved its pictures. Rather than show a
@@ -1997,7 +1999,8 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           const mins = list.reduce((n, x) => n + (Number(x.minutes) || 0), 0);
           /* A kit on the wish list or still in the post cannot be worked on, so
              offering to time a session on it is noise. */
-          if (p.status === 'wishlist' || p.status === 'notReceived') return '';
+          const timing=S.timer?.project_id===p.id;
+          if (!timing && (p.status === 'wishlist' || p.status === 'notReceived')) return '';
           return `<div>
           <h3 class="label">Time</h3>
           ${spanList(list.map((se) => ({
@@ -2008,13 +2011,23 @@ route(/^#\/p\/(\d+)$/, async (id) => {
               empty: 'No time logged yet',
               total: list.length ? ['Total', minsText(mins)] : null,
               act: 'delsession', id: p.id })}
-          <div style="display:flex;gap:8px;margin-top:8px">
+          ${list.length ? `<details><summary>Edit logged minutes</summary>
+            ${list.map(se=>`<div class="tool-fields"><label>${h(dateText(se.on))}<input id="mins-${se.id}" value="${Number(se.minutes)}" type="number"></label>
+            <button class="btn ghost" data-act="editminutes" data-id="${se.id}">Update</button></div>`).join('')}</details>`:''}
+          ${S.timer && !timing ? `<button class="chip" data-go="#/p/${S.timer.project_id}">Timer · ${h(S.timer.title)}</button>`:''}
+          <div class="tool-actions">
+            ${timing ? `<button class="btn ghost" data-act="pausetimer">${S.timer.state==='paused'?'Resume':'Pause'}</button>`:''}
             <button class="btn ${S.timer && S.timer.project_id === p.id ? 'danger' : 'ghost'}"
                     style="flex:1 1 auto" data-act="${S.timer && S.timer.project_id === p.id ? 'stoptimer' : 'starttimer'}"
                     data-id="${p.id}">${S.timer && S.timer.project_id === p.id
-                      ? `Stop · ${minsText(Math.max(1, Math.round((Date.now() - Date.parse(S.timer.started_at)) / 60000)))}`
+                      ? `Stop · ${minsText(elapsed(S.timer).minutes)}`
                       : 'Start a session'}</button>
           </div>
+          ${timing ? `<div class="tool-fields"><label>Review after hours (1–24)<input id="review-hours" type="number"
+            value="${Number(localStorage.getItem('review-hours'))||12}" min="1" max="24"></label></div>
+            <div id="timer-review" hidden><p id="review-why"></p><label>Active minutes<input class="fld" type="number" id="review-minutes"></label>
+              <div class="tool-actions"><button class="btn primary" data-act="confirmtimer">Save time</button>
+              <button class="btn ghost" data-act="discardtimer">Discard</button></div></div>`:''}
           <details class="sect" style="margin-top:8px">
             <summary><span class="label" style="margin:0">Add past time</span></summary>
             <div class="grid2" style="margin-top:8px">
@@ -4829,17 +4842,42 @@ async function handleClick(e) {
     toast('Session removed');
     render();
   }
-  else if (act === 'starttimer') {
-    S.timer = await api('/timer', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project_id: Number(el.dataset.id) }) });
-    toast('Timer running');
+  else if (act === 'editminutes') {
+    const id=el.dataset.id;
+    await api('/sessions/'+id,{method:'PATCH',body:JSON.stringify({minutes:document.getElementById('mins-'+id).value})});
     render();
   }
-  else if (act === 'stoptimer') {
-    const done = await api('/timer/stop', { method: 'POST' });
-    S.timer = null;
-    toast(`Logged ${minsText(done.minutes)}`);
+  else if (act === 'starttimer') {
+    if (S.timer) return toast('Stop the timer on '+S.timer.title+' first.');
+    S.timer=await api('/timer',{method:'POST',body:JSON.stringify({project_id:Number(el.dataset.id)})});
+    render();
+  }
+  else if (act === 'pausetimer') {
+    el.disabled=true;
+    S.timer=await api('/timer/'+(S.timer.state==='paused'?'resume':'pause'),{method:'POST'});
+    render();
+  }
+  else if (act === 'discardtimer') {
+    if (!confirm('Discard this session?')) return;
+    await api('/timer',{method:'DELETE'});
+    S.timer=null;
+    render();
+  }
+  else if (act === 'stoptimer' || act === 'confirmtimer') {
+    const threshold=Number(document.getElementById('review-hours').value);
+    if (threshold>=1 && threshold<=24) localStorage.setItem('review-hours',threshold);
+    const done=await api('/timer/stop',{method:'POST',body:JSON.stringify({threshold,confirmed:act==='confirmtimer',
+      minutes:document.getElementById('review-minutes').value})});
+    if (done.review) {
+      if (S.timer.state!=='paused') S.timer=await api('/timer/pause',{method:'POST'});
+      document.getElementById('timer-review').hidden=false;
+      document.getElementById('review-why').textContent=done.skew?'Clock changed. Check the active time.':'Long session. Check the active time.';
+      document.getElementById('review-minutes').value=done.minutes;
+      document.querySelector('[data-act="pausetimer"]').textContent='Resume';
+      return;
+    }
+    S.timer=null;
+    if (!done.alreadyStopped) toast('Logged '+minsText(done.minutes));
     render();
   }
   else if (act === 'delphoto') {

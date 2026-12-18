@@ -869,3 +869,7 @@ Your confirmed list takes priority over catalogue refreshes. Delete the local li
 ## Painting recap
 
 In Summary pick a year or month and choose **Preview recap**. Recorded totals use the same dates as Summary and may be incomplete if activity was undated or estimated. Spend is grouped by currency. Favourites count completed kits. Titles and available pictures show up to three examples. Each optional detail starts off. Check the preview before sharing the portrait PNG or text. The text version has no pictures.
+
+## Pausing a session
+
+Pause and resume the timer from the project. Breaks stay excluded when you leave the app. A second project cannot replace a running or paused timer. Stop saves active time on the day you stop. At 12 active hours, or if the clock goes backwards, review the minutes and save, resume or discard. You can set the review threshold from 1 to 24 hours before stopping. Edit logged minutes to correct a session later. As before, live timers stay on this device and backups include saved sessions.
