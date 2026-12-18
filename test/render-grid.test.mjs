@@ -7,7 +7,37 @@ test('a saved original works even if imported without a fidelity flag',()=>{
   const covers=JSON.stringify(['x-full3.webp','x-full3.webp','gone-full3.png','own-more-full3.jpg',
     '../bad-full3.jpg','https://example.org/thumb-full3.jpg','thumb.jpg','x-full1.jpg']);
   assert.deepEqual(renderPictures({covers},path=>!path.includes('gone')),['x-full3.webp']);
+  assert.deepEqual(renderPictures({covers:JSON.parse(covers)},path=>!path.includes('gone')),['x-full3.webp']);
   assert.deepEqual(renderPictures({covers:'bad',cover:'one-full3.jpg'},()=>true),['one-full3.jpg']);
+});
+
+// Synthetic edges at the pixel nearest each drill boundary. These use the
+// dimensions of full-size shop renders without storing the artwork.
+function edges(length,count) {
+  const line=new Float64Array(length);
+  for (let n=1;n<count;n++) line[Math.round(n*length/count)]=200;
+  return line;
+}
+test('resized renders keep their grid across the whole picture',()=>{
+  for (const [w,h,cols,rows] of [
+    [6191,3000,421,204], // Sneaky Cat
+    [3000,4159,132,183], // Starry Night
+    [3000,4011,261,349], // Autumn Sunset
+    [3000,3000,113,113], // Rainbow Rose
+    [4320,4320,240,240]  // Year of the Dragon
+  ]) {
+    const detected=detectGrid(edges(w,cols),edges(h,rows));
+    assert.deepEqual([detected?.cols,detected?.rows],[cols,rows]);
+  }
+});
+test('full-size images still require strong, consistent spacing on both axes',()=>{
+  const x=edges(6191,421);
+  assert.equal(detectGrid(x,edges(3000,201)),undefined);
+  assert.equal(detectGrid(x,new Float64Array(3000)),undefined);
+  const jpeg=Float64Array.from({length:3000},(_,i)=>i%8===0 ? 160 : 100);
+  assert.equal(detectGrid(jpeg,jpeg),undefined);
+  const large=edges(5000,1000);
+  assert.equal(detectGrid(large,large),undefined);
 });
 
 function image(w,h,colour) {

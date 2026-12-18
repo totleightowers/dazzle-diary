@@ -4,7 +4,9 @@ import { geometry } from './progress-grid.js';
 // survive a restore without the file, or be unset on an imported gallery.
 export function renderPictures(project, exists) {
   let covers;
-  try { covers = JSON.parse(project.covers || '[]'); } catch { /* use the cover */ }
+  try {
+    covers = Array.isArray(project.covers) ? project.covers : JSON.parse(project.covers || '[]');
+  } catch { /* use the cover */ }
   const files = new Set([project.cover, ...(Array.isArray(covers) ? covers : [])]);
   return [...files].filter(f => typeof f === 'string' && !f.startsWith('own-') &&
     /^[^/\\]+-full3\.(?:jpg|png|webp|gif)$/i.test(f) && exists('covers/' + f));
@@ -27,13 +29,18 @@ export function profile(data, width, height, vertical) {
   return line;
 }
 
-// Look for the smallest repeated drill tile which explains the pattern on
-// BOTH axes. Reject crops, rescaled artwork and weak or off-centre repeats.
-function repeatScore(line, step) {
-  const phase = new Float64Array(step);
+// Shop renders can be resized to a fixed width, leaving e.g. 14.706 pixels
+// per drill. Fold the whole profile by drill count, rounding only the bin
+// within a tile. Rounding the pitch itself would drift across the picture.
+function repeatScore(line, count, requireEdge=true) {
+  const bins = Math.floor(line.length/count);
+  const phase = new Float64Array(bins);
+  const samples = new Uint32Array(bins);
   let total = 0, squares = 0;
   for (let i=1; i<line.length; i++) {
-    phase[i%step] += line[i];
+    const k = Math.round(i*count*bins/line.length)%bins;
+    phase[k] += line[i];
+    samples[k]++;
     total += line[i];
     squares += line[i]*line[i];
   }
@@ -41,27 +48,46 @@ function repeatScore(line, step) {
   const variance = squares - total*mean;
   if (variance <= 0) return 0;
   let explained = 0;
-  for (let k=0; k<step; k++) {
-    const n = line.length/step - (k===0 ? 1 : 0);
-    phase[k] /= n;
-    explained += n*(phase[k]-mean)**2;
+  for (let k=0; k<bins; k++) {
+    if (!samples[k]) continue;
+    phase[k] /= samples[k];
+    explained += samples[k]*(phase[k]-mean)**2;
   }
-  if (Math.max(phase[0],phase[1],phase[step-1]) < mean*1.6) return 0;
+  // Rounded drills can have softer boundaries. Keep the stronger edge
+  // requirement near the 8px JPEG block size to reject compression patterns.
+  const edge = Math.max(phase[0],phase[1],phase[bins-1]);
+  if (requireEdge && edge < mean*(bins<=9 ? 1.6 : 1.35)) return 0;
   return explained / variance;
 }
 
 export function detectGrid(x,y) {
+  // Search the shorter side first. Equal spacing determines the count
+  // on the other axis, allowing for rounding the image dimensions to pixels.
+  const [short,long] = x.length<=y.length ? [x,y] : [y,x];
+  if (short.length<80 || long.length>16384) return;
   const candidates = [];
-  for (let step=2; step<=64; step++) {
-    const cols=x.length/step, rows=y.length/step;
-    if (!Number.isInteger(cols) || !Number.isInteger(rows) ||
-        Math.min(cols,rows)<16) continue;
-    const score=Math.min(repeatScore(x,step),repeatScore(y,step));
-    if (score>=0.5) candidates.push({cols,rows,step,score});
+  const limit = Math.min(short.length/5,Math.ceil(Math.sqrt(400000*short.length/long.length)));
+  for (let n=Math.floor(limit); n>=16; n--) {
+    const step = short.length/n;
+    if (step>64) break;
+    const m = Math.round(long.length/step);
+    if (n*m>400000 || Math.abs(short.length-long.length*n/m)>0.75) continue;
+    const score = repeatScore(short,n);
+    if (score<0.5) continue;
+    const both = Math.min(score,repeatScore(long,m));
+    if (both>=0.5) candidates.push({n,m,step,score:both});
   }
-  const best=Math.max(...candidates.map(c=>c.score));
-  const match=candidates.find(c=>c.score>=0.9*best);
-  if (match && match.step>=5 && match.cols*match.rows<=400000) return match;
+  const best = Math.max(...candidates.map(c=>c.score));
+  const match = candidates.find(c=>c.score>=0.9*best);
+  if (!match) return;
+  const {n,m,step,score} = match;
+  // Avoid grouping a finer, under-resolved grid into larger blocks.
+  for (let factor=2; step/factor>=2; factor++) {
+    if (repeatScore(short,n*factor,false)>=0.9*score &&
+        repeatScore(long,m*factor,false)>=0.9*score) return;
+  }
+  const [cols,rows] = short===x ? [n,m] : [m,n];
+  return {cols,rows,step,score};
 }
 
 // Average nine equally spaced samples per drill to reduce facet highlights.

@@ -23,7 +23,7 @@ function measure(image, grid) {
     const {cols,rows}=size;
     const colours=drillColours(read(cols*3,rows*3),cols,rows);
     const map=confettiMap(colours,cols,rows,grid);
-    return map.pairs ? {map,cols,rows} : null;
+    return {map,cols,rows};
   } finally {
     canvas.width=canvas.height=0;
   }
@@ -68,6 +68,8 @@ export function chartPage(root,bar,project) {
   let revision=0;
   async function check(start,automatic=false) {
     const token=++revision;
+    let unreadable=0, emptyGrid=false;
+    const emptyMessage='Grid found, but there are no visible neighbours to compare. Check for excluded sections or transparent areas.';
     for (let i=start; i<files.length; i++) {
       if (choice) choice.value=String(i);
       out.textContent=`Checking picture ${i+1} of ${files.length}…`;
@@ -76,13 +78,29 @@ export function chartPage(root,bar,project) {
         await image.decode();
         if (token!==revision || !image.isConnected) return;
         const result=measure(image,project.grid);
-        if (result) return showMap(out,result,!!project.grid);
-        out.textContent='No clear drill grid in this picture. A full render with visible drills is needed.';
+        if (result?.map.pairs) return showMap(out,result,!!project.grid);
+        if (result) {
+          emptyGrid=true;
+          if (automatic) continue;
+          out.textContent=emptyMessage;
+          return;
+        }
+        out.textContent=`No clear drill grid detected in this full-size picture (${image.naturalWidth} × ${image.naturalHeight} pixels).`;
+        if (choice) out.textContent+=' Try the picture that shows the whole design with individual drills.';
       } catch {
         if (token!==revision || !image.isConnected) return;
+        unreadable++;
         out.textContent='Couldn’t read this picture. Check the saved shop pictures in Settings.';
       }
       if (!automatic) return;
+    }
+    if (emptyGrid) {
+      out.textContent=emptyMessage;
+    } else if (files.length>1) {
+      out.textContent=unreadable===files.length
+        ? 'Couldn’t read the saved shop pictures. Check them in Settings.'
+        : `No clear drill grid detected after checking all ${files.length} full-size shop pictures.`+
+          (unreadable ? ` Couldn’t read ${unreadable} of them.` : '');
     }
   }
   if (choice) choice.onchange=()=>check(Number(choice.value));
