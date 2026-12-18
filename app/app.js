@@ -1,3 +1,4 @@
+import { readBackup, writeBackup } from './backup.js';
 import { chooseExisting } from './import-link.js';
 import { isOwned } from './core/ownership.js';
 import { chartPage, fullPictures } from './chart.js';
@@ -397,7 +398,7 @@ async function saveToPhone(filename, blob) {
   return 'your Downloads folder';
 }
 
-let toastTimer;
+let toastTimer, backupRunning=false;
 function toast(msg, action = null) {
   document.querySelector('.toast')?.remove();
   const t = document.createElement('div');
@@ -4023,7 +4024,7 @@ route(/^#\/settings$/, async () => {
       const box = document.getElementById('restorebox');
       box.innerHTML = `<p style="margin:10px 2px 0;font-size:12px;color:var(--ink-mute)">Restoring…</p>`;
       try {
-        const res = await api('/restore', { method: 'POST', body: await f.text() });
+        const res = await api('/restore', { method: 'POST', body: await readBackup(f) });
         const bits = [`${res.added} added`];
         if (res.ambiguous?.length) bits.push('Kept separate for review — '+res.ambiguous.join(', '));
         if (res.sessions) bits.push(res.sessions+' sessions added');
@@ -4202,9 +4203,9 @@ route(/^#\/settings$/, async () => {
           </div>` : ''}
         </div>` : ''}
         <button class="btn primary wide" data-act="backup">Create a full backup</button>
-        <div id="backupbox"></div>
+        <div id="backupbox" role="status"></div>
         <p style="margin:8px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
-          Projects and progress photos, in one file. Lands in your <strong>Downloads</strong> folder as
+          Projects and progress photos in one file. Look in <strong>Downloads</strong> or the folder you choose for
           <code>dazzle-diary-backup.json</code>. It holds the projects, your photos at full size, the
           covers you set yourself, the sessions and progress, your settings and the drill colours.
           Shop covers are fetched again on restore. It is the only copy of your logbook that exists
@@ -4652,6 +4653,8 @@ async function handleClick(e) {
     paintLogbookBody(); syncClear();
   }
   else if (act === 'backup') {
+    if (backupRunning) return toast('A backup is already in progress.');
+    backupRunning=true;
     const box = document.getElementById('backupbox');
     const say = (t) => { if (box) box.innerHTML = `<p style="margin:10px 2px 0;font-size:12px;color:var(--ink-mute)">${h(t)}</p>`; };
     el.disabled = true;
@@ -4664,57 +4667,48 @@ async function handleClick(e) {
       say('Collecting projects…');
       await api('/backup/ids',{method:'POST'});
       const projects = await api('/projects');
-      const b64 = async (blob) => {
-        const buf = new Uint8Array(await blob.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-        return btoa(bin);
-      };
       const photos = [];
       const sessions = [];
       const progress = [];
       const covers = [];
       const seenCover = new Set();
-      let n = 0;
       for (const p of projects) {
         const full = await api('/projects/' + p.id);
         for (const se of (full.sessions || [])) sessions.push({ ...se, project_id: p.id });
         // when the work happened, which the current percentage cannot say
         for (const h of (full.progress_history || [])) progress.push({ ...h, project_id: p.id });
         for (const ph of (full.photos || [])) {
-          say(`Copying photo ${++n}…`);
-          const res = await fetch('/photos/' + encodeURIComponent(ph.file));
-          if (!res.ok) continue;
-          photos.push({ ...ph, project_id: p.id, data: await b64(await res.blob()) });
+          photos.push({ ...ph, project_id: p.id });
         }
         // a cover you set from your own picture: nothing else has a copy
         for (const file of [p.cover, ...(full.covers || [])]) {
           if (!file || !/^own-/.test(file) || seenCover.has(file)) continue;
           seenCover.add(file);
-          say(`Copying cover ${h(p.title)}…`);
-          const res = await fetch('/covers/' + encodeURIComponent(file));
-          if (res.ok) covers.push({ file, data: await b64(await res.blob()) });
+          covers.push({file});
         }
       }
       say('Collecting settings and colours…');
-      const prefs = await api('/prefs').catch(() => null);
-      const legends = await api('/legends').catch(() => ({}));
-      const drills = await api('/drills').catch(() => ({}));
-      // the rules only: where each kit stands is worked out again from the projects
-      const challenges = (await api('/challenges').catch(() => []))
-        .map(({ sections, summary, ...c }) => c);
-      const json = JSON.stringify({ version: 4, exportedAt: new Date().toISOString(),
-                                    projects, photos, sessions, progress, covers, prefs, legends, drills,
-                                    challenges, queue:await api('/queue'), spares:await api('/spares'), tags:await api('/tags') });
-      const blob = new Blob([json], { type: 'application/json' });
+      const prefs = await api('/prefs');
+      const legends = await api('/legends');
+      const drills = await api('/drills');
+      const challenges = (await api('/challenges')).map(({ sections, summary, ...c }) => c);
       say('Writing the file…');
-      const where = await saveToPhone('dazzle-diary-backup.json', blob);
+      const {where,size} = await writeBackup({
+        exportedAt:new Date().toISOString(), projects, photos, sessions, progress, covers,
+        prefs, legends, drills, challenges, queue:await api('/queue'),
+        spares:await api('/spares'), tags:await api('/tags')
+      }, say, saveToPhone);
       say(`Saved to ${where} — ${projects.length} projects, ${photos.length} photos, ${
         covers.length} of your own covers, ${sessions.length} sessions, ${progress.length} progress entries, ${
-        Object.keys(legends || {}).length} colour lists, ${(blob.size / 1048576).toFixed(1)} MB`);
+        Object.keys(legends || {}).length} colour lists, ${(size / 1048576).toFixed(1)} MB`);
       toast('Backup saved');
-    } catch (e) { say(e.message); }
-    el.disabled = false;
+    } catch (e) {
+      say('Backup failed. '+e.message);
+      toast('Backup failed. '+e.message);
+    } finally {
+      el.disabled=false;
+      backupRunning=false;
+    }
   }
   else if (act === 'export') {
     el.disabled = true;

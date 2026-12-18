@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER = 1;
     private static final int DAC_SYNC = 2;
     private static final int DAC_ORDERS = 3;
+    private static final int BACKUP_DOCUMENT = 4;
+    private BackupDownload backup;
     private static final int MAX_DOWNLOAD = 12 * 1024 * 1024;
 
     private WebView web;
@@ -62,6 +64,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        backup = new BackupDownload(getContentResolver());
         ShareProvider.cleanup(this);
         store = new File(getFilesDir(), "media");
         //noinspection ResultOfMethodCallIgnored
@@ -87,6 +90,28 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "LogbookNative");
 
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                pageTrusted = false;
+                appPageReady = false;
+                pendingFiles = null;
+                backup.abort();
+                if (view.getParent() instanceof ViewGroup) ((ViewGroup)view.getParent()).removeView(view);
+                web = null;
+                view.destroy();
+                if (!isFinishing() && !isDestroyed()) {
+                    new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("WebView stopped")
+                        .setMessage("Reopen Dazzle Diary to continue. If a backup was interrupted, create it again.")
+                        .setCancelable(false)
+                        .setPositiveButton("Reopen", new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int which) { recreate(); }
+                        })
+                        .setNegativeButton("Close", new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int which) { finish(); }
+                        }).show();
+                }
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return route(r.getUrl());
             }
@@ -363,6 +388,46 @@ public class MainActivity extends Activity {
         }
 
 
+        @JavascriptInterface
+        public String beginBackup() {
+            mustBeOurPage();
+            if (Build.VERSION.SDK_INT >= 29) return backup.begin(null) ? "downloads" : null;
+            runOnUiThread(new Runnable() { @Override public void run() {
+                Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, BackupDownload.NAME);
+                try { startActivityForResult(pick, BACKUP_DOCUMENT); }
+                catch (ActivityNotFoundException e) { backupChosen(null); }
+            }});
+            return "choose";
+        }
+
+        @JavascriptInterface
+        public boolean backupText(String value) {
+            mustBeOurPage();
+            return backup.text(value);
+        }
+
+        @JavascriptInterface
+        public boolean backupMedia(String path) {
+            mustBeOurPage();
+            if (path == null || !(path.startsWith("photos/") || path.startsWith("covers/own-"))
+                    || path.indexOf('/', path.indexOf('/') + 1) != -1) return false;
+            return backup.media(safe(path));
+        }
+
+        @JavascriptInterface
+        public long finishBackup() {
+            mustBeOurPage();
+            return backup.finish();
+        }
+
+        @JavascriptInterface
+        public void abortBackup() {
+            mustBeOurPage();
+            backup.abort();
+        }
+
         /** WebView cannot perform downloads at all, so writes land here and go
          *  to the real Downloads folder via MediaStore (or app storage below
          *  API 29). Returns where it went, or null. */
@@ -546,6 +611,7 @@ public class MainActivity extends Activity {
     /* The DAC screen's result goes to the app as a JSON string; the app reads
        it as untrusted data. A cancelled sign-in comes back as null. */
     private void hand(String text) {
+        if (web == null) return;
         String arg = text == null ? "null" : org.json.JSONObject.quote(text);
         web.evaluateJavascript("window.__dacSyncDone && window.__dacSyncDone(" + arg + ")", null);
     }
@@ -564,7 +630,23 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.__dacOrdersDone && window.__dacOrdersDone(" + arg + ")", null);
     }
 
+    @Override protected void onDestroy() {
+        pageTrusted = false;
+        backup.abort();
+        super.onDestroy();
+    }
+
+    private void backupChosen(Uri uri) {
+        if (!pageTrusted || Build.VERSION.SDK_INT >= 29) return;
+        boolean ready = uri != null && backup.begin(uri);
+        web.evaluateJavascript("window.__backupChosen && window.__backupChosen(" + ready + ")", null);
+    }
+
     @Override protected void onActivityResult(int req, int result, Intent data) {
+        if (req == BACKUP_DOCUMENT) {
+            backupChosen(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (req == DAC_SYNC || req == DAC_ORDERS) {
             File f = new File(store, req == DAC_ORDERS ? DacOrdersActivity.RESULT_FILE : DacActivity.RESULT_FILE);
             String text = null;

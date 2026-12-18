@@ -643,6 +643,15 @@ export async function saveFile(path, blobOrBuffer) {
   return n.save(path, toBase64(buf));
 }
 
+// The bridge already accepts base64. A new backup supplies a slice of the
+// selected file, while older backups supply the same text inline.
+async function restoreMedia(path, data) {
+  const value = data instanceof Blob ? await data.text() : data;
+  if (typeof value !== 'string' || !value || value.length > 16*1024*1024) return false;
+  if (/[^A-Za-z0-9+/=\s]/.test(value)) return false;
+  return !!Native()?.save(path, value);
+}
+
 /** Download a whole listing gallery; returns the local filenames. */
 async function cacheGallery(key, urls, width = COVER_WIDTH, force = false) {
   const out = [];
@@ -1710,8 +1719,7 @@ export async function localApi(path, opts = {}) {
       if (!pid || !ph.data) { photosFailed++; continue; }
       if (seenPhotos.has(pid + '::' + ph.file)) continue;      // restoring twice is safe
       try {
-        const bytes = Uint8Array.from(atob(ph.data), (c) => c.charCodeAt(0));
-        if (!await saveFile('photos/' + ph.file, bytes.buffer)) { photosFailed++; continue; }
+        if (!await restoreMedia('photos/' + ph.file, ph.data)) { photosFailed++; continue; }
         await idb.put('photos', { project_id: pid, file: ph.file, caption: ph.caption ?? null,
                                   taken_at: ph.taken_at ?? null, created_at: ph.created_at || nowIso() });
         seenPhotos.add(pid + '::' + ph.file);
@@ -1726,8 +1734,7 @@ export async function localApi(path, opts = {}) {
     for (const c of (data.covers || [])) {
       if (!c || !isOwnCover(c.file) || !c.data) continue;
       try {
-        const bytes = Uint8Array.from(atob(c.data), (ch) => ch.charCodeAt(0));
-        if (await saveFile('covers/' + c.file, bytes.buffer)) { ownHere.add(c.file); ownCovers++; }
+        if (await restoreMedia('covers/' + c.file, c.data)) { ownHere.add(c.file); ownCovers++; }
       } catch { /* a cover that will not decode is not worth failing a restore for */ }
     }
     if (ownHere.size) {

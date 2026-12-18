@@ -238,17 +238,24 @@ Dazzle creates:
 dazzle-diary-backup.json
 ```
 
-The current payload is version 2 and contains:
+Version 4 keeps full-size photos and personal covers in one JSON file. Android writes them from private storage with a fixed-size buffer. The WebView sends metadata in short text chunks. On Android 10 and later the file stays pending in Downloads until the writer closes successfully. Android 7 through 9 use the system file picker.
+
+New Android files include `mediaLayout` set to `lines`. Each quoted base64 value sits on its own line, so restore can read a single image from the selected file at a time. These line breaks are valid JSON whitespace. Earlier backup files still use the original reader.
+
+The main collections include
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "exportedAt": "...",
   "projects": [],
   "photos": [],
   "sessions": [],
   "progress": [],
-  "challenges": []
+  "covers": [],
+  "challenges": [],
+  "queue": [],
+  "tags": []
 }
 ```
 
