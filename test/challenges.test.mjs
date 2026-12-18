@@ -289,7 +289,7 @@ test('a challenge follows the stash: kits join as they arrive and leave as they 
 
   // one is sold unfinished, one is given up on, one is deleted from the logbook
   kits = kits.filter((p) => p.title !== 'Bubble Tea Bunny')
-    .map((p) => p.title === 'Moonlit Tea' ? { ...p, sold_price: 20 }
+    .map((p) => p.title === 'Moonlit Tea' ? { ...p, disposition:'sold', sold_price: 20 }
       : p.title === 'Ramen Night' ? { ...p, status: 'abandoned' } : p);
   assert.deepEqual(names(evaluate(c, kits).eligible), ['Panda Cafe']);
 
@@ -299,7 +299,7 @@ test('a challenge follows the stash: kits join as they arrive and leave as they 
 
   // a painting finished for the challenge and sold afterwards is still a completion
   const finishedThenSold = [kit('Strawberry Picnic', 'Art by Julia',
-    { status: 'completed', date_started: '2026-01-03', date_completed: '2026-02-01', sold_price: 60 })];
+    { status: 'completed', date_started: '2026-01-03', date_completed: '2026-02-01', disposition:'sold', sold_price: 60 })];
   assert.deepEqual(names(evaluate(c, finishedThenSold, activityDays(finishedThenSold)).done), ['Strawberry Picnic']);
 });
 

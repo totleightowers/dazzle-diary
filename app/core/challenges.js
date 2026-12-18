@@ -29,6 +29,7 @@
  *   rank  places a kit within the stash      among the oldest 25%
  * `top` and `bottom` name the two ends a rank can be taken from.
  */
+import { isOwned } from './ownership.js';
 export const FIELDS = {
   tags: { label: 'Tag', kind: 'list' },
   location: { label: 'Storage location', kind: 'list' },
@@ -139,8 +140,7 @@ export function normalise(raw) {
    an unfinished kit that has been sold is not owned any more — a finished
    painting that was sold afterwards is still one you finished. */
 const finished = (p) => p.status === 'completed';
-const sold = (p) => p.sold_price != null && p.sold_price !== '';
-const owned = (p) => p.status !== 'wishlist' && !(sold(p) && !finished(p));
+const owned = (p) => isOwned(p) || finished(p);
 const begun = (p) => !!p.date_started || ['started', 'onHold', 'completed'].includes(p.status);
 
 /**

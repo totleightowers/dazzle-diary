@@ -77,7 +77,7 @@ for (const width of [390, 1028]) {
     const late = await m.seed({ title: 'Bubble Tea Bunny', artist: 'Art by Julia', status: 'received' });
     await m.go('#/');
     assert.deepEqual(section(m, 'eligible'), ['Bubble Tea Bunny', 'Moonlit Tea', 'Panda Cafe']);
-    await m.api('/projects/' + late.id, json('PATCH', { sold_price: 25 }));
+    await m.api('/projects/' + late.id, json('PATCH', { disposition: 'sold', sold_price: 25 }));
     await m.go('#/');
     assert.deepEqual(section(m, 'eligible'), ['Moonlit Tea', 'Panda Cafe']);
 

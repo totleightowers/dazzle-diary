@@ -7,6 +7,7 @@
  * Everything the shops serve goes through the native proxy, which is what lets
  * a page fetch another origin at all.
  */
+import { isOwned, disposition, remainingDrills, sales } from '../core/ownership.js';
 import { mergeQueue, available } from '../core/queue.js';
 import { transition, stop } from '../core/timer.js';
 import { readLegend } from '../core/legend.js';
@@ -429,7 +430,7 @@ async function syncOne(shop, job, want) {
 
 /* ------------------------------------------------------------- projects */
 const PROJECT_FIELDS = ['title','artist','status','shape','coverage','width_in','height_in','colors','drills',
-  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress','grid','tags','location',
+  'special','drills_estimated','brand','source','price','price_source','shipping','tax','currency','sold_price','hours','progress','grid','tags','location','disposition','disposition_on','disposition_note','sale_currency',
   'date_ordered','date_received','date_started','date_completed','order_ref','order_total','order_items',
   'order_flag','dac_handle','shop','cover','covers','cover_hifi','notes','holds','rating'];
 
@@ -1519,6 +1520,11 @@ export async function localApi(path, opts = {}) {
             row.tags = [...new Set([...(mine.tags || []), ...row.tags])];
             if (row.tags.length === (mine.tags || []).length) delete row.tags;
           }
+          if (mine.disposition) {
+            for (const f of ['disposition','disposition_on','disposition_note','sale_currency']) delete row[f];
+          } else if (row.disposition==='sold' && mine.sold_price==null && row.sold_price!=null) {
+            mine.sold_price=row.sold_price;
+          }
           if (mine.local_legend) delete row.local_legend;
           if (mine.location) delete row.location;
           for (const [f, v] of Object.entries(row)) {
@@ -1733,12 +1739,13 @@ export async function localApi(path, opts = {}) {
        both ways say so in their own name. */
     const finished = rows.filter(r => r.status === 'completed' && inPeriod(r.date_completed));
     const acquiredInPeriod = owned.filter(r => inPeriod(acquired(r)));
-    const scope = period ? acquiredInPeriod : owned;
+    const retained = rows.filter(isOwned);
+    const scope = period ? acquiredInPeriod : retained;
     const datedKits = scope.filter(r => acquired(r)).map(r => ({
       id: r.id, title: r.title, shop: r.shop || null, status: r.status,
       date: acquired(r), dateType: r.date_ordered ? 'Ordered' : 'Received'
     }));
-    const unfinishedKits = datedKits.filter(r => ['received', 'started', 'onHold'].includes(r.status));
+    const unfinishedKits = datedKits.filter(r => retained.some(p=>p.id===r.id) && ['received', 'started', 'onHold'].includes(r.status));
     const rankKits = (direction, list = datedKits) => [...list].sort((a, b) =>
       direction * a.date.localeCompare(b.date) || a.title.localeCompare(b.title) || a.id - b.id
     ).slice(0, 10);
@@ -1838,8 +1845,7 @@ export async function localApi(path, opts = {}) {
     const placed = period ? placedIn : placedAll;
     // everything still waiting to be placed, which is a fact about the stash as
     // it stands rather than about any month, so it is only ever the whole thing
-    const remaining = Math.max(0, owned.filter(r => r.status !== 'abandoned')
-      .reduce((n, r) => n + (Number(r.drills) || 0), 0) - placedAll);
+    const remaining = remainingDrills(rows);
     /* A project with no order or delivery date belongs to no year, so the years
        never add up to All time. That is honest but invisible, and looks like an
        error — the page says how many are unaccounted for. */
@@ -1935,7 +1941,9 @@ export async function localApi(path, opts = {}) {
       currencies: Object.keys(spentPer).length,
       totals: {
         done: period ? finished.length : rows.filter(r => r.status === 'completed').length,
-        bought: period ? bought.length : owned.length,
+        bought: period ? bought.length : retained.length,
+        disposed:owned.length-retained.length,
+        sales:sales(rows.filter(r=>inPeriod(r.disposition_on))),
         placed, partial: !period,
         days: dayset.size,
         hours: Math.round(mins / 60 * 10) / 10,
@@ -2254,7 +2262,7 @@ export async function localApi(path, opts = {}) {
     // Match the logbook's artist filter: casing and outer whitespace do not
     // make a second artist. Keep the whole checklist, not just the top eight.
     const artistProgress = new Map();
-    for (const r of owned) {
+    for (const r of owned.filter(isOwned)) {
       const artist = (r.artist || '').trim(), key = artist.toLowerCase();
       if (!key) continue;
       if (!artistProgress.has(key)) artistProgress.set(key, { artist, n: 0, completed: false });
@@ -2277,7 +2285,7 @@ export async function localApi(path, opts = {}) {
       artistsToTry,
       artistsOwned: artistProgress.size,
       placed,
-      remaining: Math.max(0, owned.reduce((n, r) => n + (Number(r.drills) || 0), 0) - placed),
+      remaining: remainingDrills(rows),
       estimatedCounts: rows.filter(r => r.drills_estimated).length,
       byStatus: Object.entries(rows.reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {}))
                       .map(([status, n]) => ({ status, n })),
@@ -2303,8 +2311,11 @@ export async function localApi(path, opts = {}) {
   if (p === '/export') {
     const rows = (await projects()).map(r=>({...r}));
     const tags = await getTags();
-    for (const r of rows) r.tags = assigned(r,tags).map(t=>t.name).join(' | ');
-    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>!['grid','local_legend'].includes(k)), 'tags','location'])];
+    for (const r of rows) {
+      r.tags = assigned(r,tags).map(t=>t.name).join(' | ');
+      r.disposition=r.status==='wishlist'?'':disposition(r);
+    }
+    const cols = [...new Set([...Object.keys(rows[0] || {id:1}).filter(k=>!['grid','local_legend'].includes(k)), 'tags','location','disposition','disposition_on','disposition_note','sold_price','sale_currency'])];
     const esc = (v) => v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
     return { __csv: [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n') };
   }
