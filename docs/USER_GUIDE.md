@@ -883,3 +883,7 @@ Open Painting queue on a project or under Logbook filters. Add kits, move them w
 Use **Ownership** to record a gift, sale or destash without changing progress, completion dates or sessions. Choose owned again to correct it or record reacquisition. A pre-existing sale amount alone never decides ownership. Wishlist projects are excluded. Filter the logbook by retained or disposed kits.
 
 Completed paintings remain part of your history. Disposed kits leave remaining work, the active queue and unfinished challenge cohorts. Summary separates current ownership from historical activity and spending, and reports sold amounts by currency using the disposition date for period views. The current disposition is reversible. This is not a transaction ledger.
+
+## Share a catalogue
+
+In Logbook filters choose **Share catalogue**. Select your wishlist, owned or completed paintings, or the current filtered set. Choose a list or gallery and check the fields. The default includes titles, shops, shapes and sizes. Gallery includes personal covers if you set them. Choose a range of up to 40 paintings, preview, then share that file. For longer collections repeat for each range. Each printable HTML file stands alone. A recipient needs an HTML viewer to open it. Optional links open shop listings only when followed.

@@ -1,3 +1,4 @@
+import { exportPage } from './catalogue-export.js';
 import { isOwned, dispositions, disposition } from './core/ownership.js';
 import { showQueue } from './queue.js';
 import { elapsed } from './core/timer.js';
@@ -995,6 +996,7 @@ function logbookFilters() {
     ${row('Ownership', ['owned','disposed'].map(k=>chip('lbownership',k,k==='owned'?'Retained':'Disposed',f.ownership===k)).join(''))}
     ${row('Tag', S.tags.map(t=>chip('lbtags',h(t.id),t.name,f.tags===t.id)).join(''))}
     ${row('Location', [...new Set(S.projects.map(p=>p.location).filter(Boolean))].map(x=>chip('lblocation',h(x),x,f.location===x)).join(''))}
+    <button class="chip" data-go="#/catalogue-export">Share catalogue</button>
     <button class="chip" data-go="#/queue">Painting queue</button>
     <button class="chip" data-go="#/tags">Manage tags</button>
     ${row('Drill shape', ['Round', 'Square'].map((sh) => chip('lbshape', sh, sh, f.shape === sh)).join(''))}
@@ -1343,6 +1345,12 @@ function paintChallenges() {
    idea of fun. The draft lives here rather than in the page, so every tap can
    repaint the screen without losing what has been put together. */
 route(/^#\/queue$/, async ()=>showQueue($out,topbar('Painting queue',{back:'#/',sub:true}),h,today(),render,toast));
+
+route(/^#\/catalogue-export$/, async ()=>{
+  [S.projects,S.tags]=await Promise.all([api('/projects'),api('/tags')]);
+  const filtered=new Set(logbookGroups().flatMap(g=>g.items.map(p=>p.id)));
+  exportPage($out,topbar('Share catalogue',{back:'#/',sub:true}),S.projects,filtered,toast);
+});
 
 const CH = { key: null, id: null, draft: null, edit: null, adding: null, preset: null,
              picksOpen: false, find: '', pfind: '', preview: null };
@@ -3937,7 +3945,7 @@ route(/^#\/settings$/, async () => {
                 kits you have only wished for count too.</span>
             </span>
           </div>
-          <div style="display:flex;gap:8px;padding:8px 0">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;padding:8px 0">
             <button class="chip" data-go="#/spares">Spare drills</button>
             ${drills.legends ? `<button class="btn ghost" style="flex:1 1 auto;height:40px;font-size:13px"
                     data-go="#/colours">Find a drill</button>` : ''}

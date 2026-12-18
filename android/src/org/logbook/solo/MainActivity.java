@@ -281,16 +281,17 @@ public class MainActivity extends Activity {
             if ("text".equals(kind) && data.length() < 16000) {
                 send.setType("text/plain");
                 send.putExtra(Intent.EXTRA_TEXT, data);
-            } else if ("png".equals(kind) && data.startsWith("iVBORw0KGgo")) {
+            } else if (("png".equals(kind) && data.startsWith("iVBORw0KGgo")) ||
+                       ("html".equals(kind) && data.startsWith("PCFkb2N0eXBlIGh0bWw+"))) {
                 ShareProvider.cleanup(MainActivity.this);
-                String name = java.util.UUID.randomUUID().toString() + ".png";
+                String name = java.util.UUID.randomUUID().toString() + "." + kind;
                 File file = new File(ShareProvider.folder(MainActivity.this), name);
                 try (FileOutputStream out = new FileOutputStream(file)) {
                     out.write(Base64.decode(data, Base64.DEFAULT));
                 } catch (Exception e) { file.delete(); return false; }
                 Uri uri = new Uri.Builder().scheme("content").authority(ShareProvider.AUTHORITY)
                     .appendPath(name).build();
-                send.setType("image/png");
+                send.setType("html".equals(kind) ? "text/html" : "image/png");
                 send.putExtra(Intent.EXTRA_STREAM, uri);
                 send.setClipData(android.content.ClipData.newRawUri("Dazzle Diary", uri));
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

@@ -28,12 +28,12 @@ public final class ShareProvider extends ContentProvider {
     private File resolve(Uri uri) {
         String name = uri.getLastPathSegment();
         if (!AUTHORITY.equals(uri.getAuthority()) || uri.getPathSegments().size()!=1 ||
-            name == null || !name.matches("[a-f0-9-]{36}\\.png")) return null;
+            name == null || !name.matches("[a-f0-9-]{36}\\.(png|html)")) return null;
         File f = new File(folder(getContext()), name);
         return f.isFile() && System.currentTimeMillis()-f.lastModified() <= TTL ? f : null;
     }
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return resolve(uri)==null ? null : "image/png"; }
+    @Override public String getType(Uri uri) { return resolve(uri)==null ? null : uri.getLastPathSegment().endsWith(".html") ? "text/html" : "image/png"; }
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
         File f = resolve(uri);
         if (f==null || !"r".equals(mode)) throw new FileNotFoundException();
@@ -46,7 +46,7 @@ public final class ShareProvider extends ContentProvider {
         MatrixCursor cursor = new MatrixCursor(cols);
         MatrixCursor.RowBuilder row = cursor.newRow();
         for (String col:cols) {
-            if (OpenableColumns.DISPLAY_NAME.equals(col)) row.add("dazzle-recap.png");
+            if (OpenableColumns.DISPLAY_NAME.equals(col)) row.add(f.getName().endsWith(".html") ? "dazzle-catalogue.html" : "dazzle-recap.png");
             else if (OpenableColumns.SIZE.equals(col)) row.add(f.length());
             else row.add(null);
         }
