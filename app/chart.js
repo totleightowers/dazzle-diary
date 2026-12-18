@@ -42,9 +42,9 @@ function showMap(out,{map,cols,rows},saved) {
     return `<span data-level="${level}" aria-label="${coord(i)}, ${n}%">${n}</span>`;
   }).join('');
   const method=map.paletteSize
-    ? `<strong>Kit palette</strong> · Each drill is matched to the nearest of ${map.paletteSize} saved shades.`
+    ? `<strong>Kit palette</strong> · Each drill is matched to the nearest of ${map.paletteSize} saved shades. Tiny shifts between matches are ignored.`
     : '<strong>Visual estimate</strong> · Using the picture alone. Palette matching needs a swatch for every drill colour and at least two distinct shades.';
-  out.innerHTML=`<h3>About ${pct(map)}% of neighbours ${map.paletteSize?'match different shades':'look different'}</h3>
+  out.innerHTML=`<h3>About ${pct(map)}% of neighbours look different</h3>
     <p>${method}</p>
     <p>Estimated from a ${cols} × ${rows} drill grid. Check that the picture matches your kit.</p>
     ${busiest<0?'':`<p>${saved?'Your saved sections, in canvas order':'An 8 × 8 preview, in picture order'}. Higher numbers mean more visible colour changes (%). A dash means no comparison.</p>
