@@ -22,8 +22,8 @@ export function canLink(row, kit) {
 function compatible(row, kit) {
   if (!canLink(row,kit) || row.status === 'wishlist') return false;
   if (row.shape && kit.shape && norm(row.shape) !== norm(kit.shape)) return false;
-  if (row.artist && kit.artist && norm(row.artist) !== norm(kit.artist)) return false;
   if (row.dac_handle && kit.handle) return row.dac_handle === kit.handle;
+  if (row.artist && kit.artist && norm(row.artist) !== norm(kit.artist)) return false;
   return norm(row.title) === norm(kit.title);
 }
 
