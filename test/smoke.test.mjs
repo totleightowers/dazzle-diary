@@ -813,24 +813,24 @@ test('the summary ranks ten oldest and newest kits by acquisition date within th
   await m.seed({ title: 'New wish', status: 'wishlist', date_ordered: '2099-01-01' });
 
   const all = await m.api('/summary');
-  assert.deepEqual(all.oldestKits.map(x => x.id), [oldest.id, ...ids.slice(0, 9)]);
+  assert.deepEqual(all.oldestUnfinishedKits.map(x => x.id), [oldest.id, ...ids.slice(0, 9)]);
   assert.deepEqual(all.newestKits.map(x => x.id), ids.slice(2).reverse());
-  assert.equal(all.oldestKits[0].date, '2025-12-01');
-  assert.equal(all.oldestKits[0].dateType, 'Received');
+  assert.equal(all.oldestUnfinishedKits[0].date, '2025-12-01');
+  assert.equal(all.oldestUnfinishedKits[0].dateType, 'Received');
   assert.equal(all.newestKits[0].date, '2026-01-12');
   assert.equal(all.newestKits[0].dateType, 'Ordered');
   const year = await m.api('/summary?year=2026');
-  assert.deepEqual(year.oldestKits.map(x => x.id), ids.slice(0, 10));
+  assert.deepEqual(year.oldestUnfinishedKits.map(x => x.id), ids.slice(0, 10));
   const month = await m.api('/summary?year=2025&month=12');
-  assert.deepEqual(month.oldestKits.map(x => x.id), [oldest.id]);
+  assert.deepEqual(month.oldestUnfinishedKits.map(x => x.id), [oldest.id]);
   assert.deepEqual(month.newestKits.map(x => x.id), [oldest.id]);
   const empty = await m.api('/summary?year=2026&month=02');
-  assert.deepEqual(empty.oldestKits, []);
+  assert.deepEqual(empty.oldestUnfinishedKits, []);
   assert.deepEqual(empty.newestKits, []);
 
   // In-hand rankings must filter before taking ten, even when excluded kits
   // would otherwise take both ends of the list.
-  for (const status of ['notReceived', 'completed', 'abandoned']) {
+  for (const status of ['notReceived', 'completed', 'abandoned', 'gifted', 'destashed']) {
     for (const date_ordered of ['2000-01-01', '2099-01-01']) {
       await m.seed({ title: `${status} ${date_ordered}`, status, date_ordered });
     }
@@ -843,7 +843,6 @@ test('the summary ranks ten oldest and newest kits by acquisition date within th
   const unfinishedMonth = await m.api('/summary?year=2025&month=12');
   assert.deepEqual(unfinishedMonth.oldestUnfinishedKits.map(x => x.id), [oldest.id]);
   assert.deepEqual(unfinishedMonth.newestUnfinishedKits.map(x => x.id), [oldest.id]);
-  assert.deepEqual(empty.oldestUnfinishedKits, []);
   assert.deepEqual(empty.newestUnfinishedKits, []);
 });
 
@@ -852,11 +851,11 @@ for (const width of [390, 1028]) {
     const m = await mount({ width });
     await emptyLogbook(m);
     await m.go('#/summary');
-    assert.ok(!m.text().includes('10 oldest kits'), 'empty lists should be hidden');
+    assert.ok(!m.text().includes('10 oldest unfinished kits'), 'empty lists should be hidden');
     const older = await m.seed({ title: 'Older canvas', status: 'received', date_ordered: '2025-01-01' });
     const newer = await m.seed({ title: 'Newer canvas', status: 'received', date_ordered: '2026-01-01' });
     for (const [heading, expected] of [
-      ['10 oldest kits', older], ['10 newest kits', newer],
+      ['10 newest kits', newer],
       ['10 oldest unfinished kits', older], ['10 newest unfinished kits', newer]
     ]) {
       await m.go('#/summary');
@@ -3381,8 +3380,12 @@ test('DAC scan keeps the purchase amount and currency together when filling or c
   // Equal numerals in different currencies are still a price correction.
   await idbDirect.put('projects', { ...row, currency: 'USD', price_source: 'catalogue' });
   preview = await m.api('/import/dac-preview', { method: 'POST', body: data });
-  assert.equal(preview.summary.priceChanges, 1);
-  await m.api('/import/prices', { method: 'POST', body: { kits: preview.kits } });
+  assert.equal(preview.summary.priceChanges, 0, 'a currency switch is excluded from bulk updates');
+  assert.deepEqual(preview.kits[0].currencyChange, { from: 'USD', allowed: true });
+  const bulk = await m.api('/import/prices', { method: 'POST', body: { kits: preview.kits } });
+  assert.equal(bulk.updated, 0);
+  await m.api('/import/prices', { method: 'POST',
+    body: { kits: preview.kits, confirmCurrency: preview.kits[0].key } });
   row = await m.api('/projects/' + p.id);
   assert.deepEqual([row.price, row.currency], [44, 'GBP']);
 });

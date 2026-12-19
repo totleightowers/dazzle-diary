@@ -494,6 +494,45 @@ async function recountHours(projectId) {
   return hours;
 }
 
+// Legacy prices without a code were recorded in GBP. Keep the same
+// grouping for the headline, records, shop breakdown and recap.
+const purchaseCurrency = row => row.currency || 'GBP';
+function spending(rows, preferred) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.price == null || row.price === '') continue;
+    const currency = purchaseCurrency(row);
+    const group = groups.get(currency) || { currency, total: 0, n: 0 };
+    group.total += Number(row.price) || 0;
+    group.n++;
+    groups.set(currency, group);
+  }
+  // Amounts in different currencies have no common scale. Prefer the
+  // selected currency, then the one with the most priced paintings.
+  return [...groups.values()].map(g => ({ ...g, total: Math.round(g.total * 100) / 100 }))
+    .sort((a, b) => Number(b.currency === preferred) - Number(a.currency === preferred)
+      || b.n - a.n || a.currency.localeCompare(b.currency));
+}
+
+function shopSpending(rows, preferred) {
+  const shops = new Map();
+  for (const row of rows) {
+    const name = row.brand || row.source || row.shop || 'Unknown';
+    if (!shops.has(name)) shops.set(name, []);
+    shops.get(name).push(row);
+  }
+  return [...shops].map(([shop, kits]) => ({ shop, n: kits.length, spendBy: spending(kits, preferred) }))
+    .sort((a, b) => b.n - a.n || a.shop.localeCompare(b.shop)).slice(0, 8);
+}
+
+// Shipping, tax and the order total share the project's currency. A new
+// price must never silently change the units of those other amounts.
+function canSwitchCurrency(row, kit) {
+  return !Number(row.shipping) && !Number(row.tax) && (row.order_total == null ||
+    (kit.orderTotal != null && kit.orderCurrency === kit.currency &&
+      Number(row.order_total) === Number(kit.orderTotal)));
+}
+
 /* What an order line can tell a project it already has a record for. Blanks
    only: an order history is evidence about what you bought, never a reason to
    overwrite what you have written down yourself. */
@@ -505,7 +544,10 @@ function importFills(row, k) {
   put('date_ordered', k.orderDate);
   if (k.status === 'received') put('date_received', k.orderDate);
   put('order_ref', k.orderRef);
-  put('order_total', k.orderTotal);
+  const fillPrice = row.price == null && k.price != null &&
+    (!k.currency || k.currency === purchaseCurrency(row) || canSwitchCurrency(row, k));
+  const currency = (fillPrice && k.currency) || purchaseCurrency(row);
+  if ((k.orderCurrency || k.currency) === currency) put('order_total', k.orderTotal);
   put('order_items', k.orderItems);
   put('order_flag', k.flag);
   put('artist', k.artist);
@@ -518,7 +560,7 @@ function importFills(row, k) {
   // a counted number replaces a guess; an estimate does not replace a guess
   if (k.drills != null && blank(row, 'drills') && !k.drillsEstimated) out.drills = k.drills;
   if (out.drills != null) out.drills_estimated = 0;
-  if (row.price == null && k.price != null) {
+  if (fillPrice) {
     out.price = k.price; out.price_source = k.priceSource || 'order';
     if (k.currency) out.currency = k.currency;
   }
@@ -930,10 +972,13 @@ export async function localApi(path, opts = {}) {
               || (k.currency && have.currency !== k.currency))) {
         k.priceUpdate = { from: Number(have.price), to: Number(k.price),
                           yours: have.price_source === 'you' };
+        if (k.currency && k.currency !== purchaseCurrency(have)) {
+          k.currencyChange = { from: purchaseCurrency(have), allowed: canSwitchCurrency(have, k) };
+        }
       }
     }
     const changes = (preview.kits || []).filter(k => k.priceUpdate);
-    preview.summary.priceChanges = changes.filter(k => !k.priceUpdate.yours).length;
+    preview.summary.priceChanges = changes.filter(k => !k.priceUpdate.yours && !k.currencyChange).length;
     preview.summary.priceYours = changes.filter(k => k.priceUpdate.yours).length;
     /* A line the catalogue cannot match is not necessarily a line you do not
        own: shops retire listings, and a kit bought last May may simply not be
@@ -990,13 +1035,21 @@ export async function localApi(path, opts = {}) {
   /* Correcting a price is its own decision, kept apart from the blanks-only
      fill so that saying yes to one is never quietly saying yes to the other. */
   if (p === '/import/prices' && m === 'POST') {
-    const kits = json().kits || [];
+    const { kits = [], confirmCurrency } = json();
     let updated = 0, kept = 0;
     for (const k of kits) {
       if (!k.priceUpdate) continue;
       const row = await getProject(Number(k.duplicateId));
       if (!row || k.extraOrder || extraOrders(row).some(o=>o.key===k.key)) continue;
-      if (row.price_source === 'you') { kept++; continue; }
+      if (row.price_source === 'you' || row.price == null || Number(row.price) !== k.priceUpdate.from) {
+        kept++; continue;
+      }
+      if (k.currencyChange || (k.currency && purchaseCurrency(row) !== k.currency)) {
+        if (kits.length !== 1 || !k.key || confirmCurrency !== k.key ||
+            k.currencyChange?.from !== purchaseCurrency(row) || !canSwitchCurrency(row, k)) {
+          kept++; continue;
+        }
+      }
       if (k.price == null || (Math.abs(Number(row.price) - Number(k.price)) < 0.005
           && (!k.currency || row.currency === k.currency))) continue;
       row.price = Number(k.price);
@@ -1879,7 +1932,7 @@ export async function localApi(path, opts = {}) {
       id: r.id, title: r.title, shop: r.shop || null, status: r.status,
       date: acquired(r), dateType: r.date_ordered ? 'Ordered' : 'Received'
     }));
-    const unfinishedKits = datedKits.filter(r => retained.some(p=>p.id===r.id) && ['received', 'started', 'onHold'].includes(r.status));
+    const unfinishedKits = datedKits.filter(r => ['received', 'started', 'onHold'].includes(r.status));
     const rankKits = (direction, list = datedKits) => [...list].sort((a, b) =>
       direction * a.date.localeCompare(b.date) || a.title.localeCompare(b.title) || a.id - b.id
     ).slice(0, 10);
@@ -2001,13 +2054,10 @@ export async function localApi(path, opts = {}) {
     }, {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] || null;
 
     const bought = acquiredInPeriod;
-    const spentPer = bought.filter(r => r.price != null).reduce((a, r) => {
-      const c = r.currency || 'GBP';
-      a[c] = (a[c] || 0) + (Number(r.price) || 0);
-      return a;
-    }, {});
-    const mainCurrency = Object.entries(spentPer).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-    const inMainCurrency = (r) => !mainCurrency || (r.currency || 'GBP') === mainCurrency;
+    const preferred = (await idb.get('meta', 'prefs'))?.currency || 'GBP';
+    const spendBy = spending(bought, preferred);
+    const mainCurrency = spendBy[0]?.currency || null;
+    const inMainCurrency = r => purchaseCurrency(r) === mainCurrency;
 
     /* The colour lists, laid side by side. A kit counts if it has one; the
        rest are left out rather than counted as having no colours, and the page
@@ -2070,9 +2120,9 @@ export async function localApi(path, opts = {}) {
     return {
       period: period || null, years, months, mainCurrency,
       forecast: stashForecast(rows, history),
-      oldestKits: rankKits(1), newestKits: rankKits(-1),
+      newestKits: rankKits(-1),
       oldestUnfinishedKits: rankKits(1, unfinishedKits), newestUnfinishedKits: rankKits(-1, unfinishedKits),
-      currencies: Object.keys(spentPer).length,
+      currencies: spendBy.length,
       totals: {
         done: period ? finished.length : rows.filter(r => wasCompleted(r)).length,
         bought: period ? bought.length : retained.length,
@@ -2082,16 +2132,7 @@ export async function localApi(path, opts = {}) {
         days: dayset.size,
         hours: Math.round(mins / 60 * 10) / 10,
         streak, remaining, undated, historyFrom,
-        /* Adding dollars to pounds gives a number that is not money. Grouped by
-           currency, the way the figures in Settings already are. */
-        // same shape as the figure in Settings, so the two cannot drift apart
-        spendBy: Object.values(bought.filter(r => r.price != null).reduce((a, r) => {
-          const c = r.currency || 'GBP';
-          const e = (a[c] = a[c] || { currency: c, total: 0, n: 0 });
-          e.total += Number(r.price) || 0; e.n++;
-          return a;
-        }, {})).map(v => ({ ...v, total: Math.round(v.total * 100) / 100 }))
-          .sort((a, b) => b.total - a.total),
+        spendBy,
         sessions: sessions.filter(x => inPeriod(x.on)).length,
         everHeld
       },
@@ -2114,11 +2155,7 @@ export async function localApi(path, opts = {}) {
         slowest: least(finished, r => (r.hours > 0 && r.drills) ? Math.round(r.drills / r.hours) : null),
         mostSessions: most(timed, r => worked(r).n || null),
         longestSession: most(timed, r => worked(r).longest || null),
-        /* Ranked within one currency, because the app has no exchange rates and
-           never will offline — comparing a $90 kit with an £80 one would be a
-           guess dressed as a fact. The currency chosen is the one you have
-           spent the most in; anything bought in another is left out of these
-           two, and the page says so. */
+        // Compare prices only within the headline currency for this period.
         dearest: most(bought.filter(inMainCurrency), r => Number(r.price) || null),
         // what a canvas cost per thousand diamonds — the only honest way to
         // compare a small dear kit with a big cheap one
@@ -2388,6 +2425,7 @@ export async function localApi(path, opts = {}) {
 
   if (p === '/stats') {
     const rows = await projects();
+    const preferred = (await idb.get('meta', 'prefs'))?.currency || 'GBP';
     const byArtist = {};
     /* A wish list kit has not been bought, so nothing about it is a fact yet:
        not its price, not its diamonds, not the shop you would have bought it
@@ -2419,7 +2457,7 @@ export async function localApi(path, opts = {}) {
     bought.forEach(r => { if (r.artist) byArtist[r.artist] = (byArtist[r.artist] || 0) + 1; });
     return {
       projects: rows.length, wishlist: rows.length - bought.length,
-      drills: sum('drills'), hours: sum('hours'), spend: sum('price'),
+      drills: sum('drills'), hours: sum('hours'),
       completed: rows.filter(r => wasCompleted(r)).length,
       artistsToTry,
       artistsOwned: artistProgress.size,
@@ -2432,20 +2470,8 @@ export async function localApi(path, opts = {}) {
                       .map(([status, n]) => ({ status, n })),
       topArtists: Object.entries(byArtist).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
                         .slice(0, 8).map(([artist, n]) => ({ artist, n })),
-      topShops: Object.values(bought.reduce((a, r) => {
-        const k = r.brand || r.source || r.shop || 'Unknown';
-        a[k] = a[k] || { shop: k, n: 0, spend: 0 };
-        a[k].n++; a[k].spend += Number(r.price) || 0;
-        return a;
-      }, {})).map(v => ({ ...v, spend: Math.round(v.spend * 100) / 100 }))
-        .sort((a, b) => b.n - a.n || b.spend - a.spend).slice(0, 8),
-      spendBy: Object.entries(bought.filter(r => r.price != null).reduce((a, r) => {
-        const c = r.currency || 'GBP';
-        a[c] = a[c] || { currency: c, total: 0, n: 0 };
-        a[c].total += Number(r.price) || 0; a[c].n++;
-        return a;
-      }, {})).map(([, v]) => ({ ...v, total: Math.round(v.total * 100) / 100 }))
-        .sort((a, b) => b.total - a.total)
+      topShops: shopSpending(bought, preferred),
+      spendBy: spending(bought, preferred)
     };
   }
 

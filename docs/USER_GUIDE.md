@@ -506,7 +506,8 @@ Sign in on DAC's own page. Dazzle reads your full order history and opens **Revi
 
 - **New** lets you add selected missing kits.
 - **Logged → Fill in … projects** fills missing order details and specifications.
-- Price corrections are offered separately; prices you entered yourself are kept.
+- **Update prices** only applies corrections in the saved currency. Prices you entered yourself stay as saved.
+- Under **Logged**, expand **Different currency** to review a difference. Check the saved price and the order price before confirming a change for one painting. If other costs would change currency too, review them in the painting’s **Cost** section.
 
 The scan reads order records directly. It does not use DAC's spreadsheet download
 or phone sharing controls, so a “sharing unavailable” error on DAC does not block
@@ -613,16 +614,15 @@ The time period is applied according to the meaning of each statistic:
 - purchases use ordered/received dates
 - painting time uses session dates
 
-The **10 oldest kits** and **10 newest kits** lists show up to ten kits each,
-ranked by order date (or received date when no order date is known). They follow
-the selected year/month and exclude wishlist kits and kits with neither date.
-Each row shows the date used; tap it to open that kit. Kits bought on the same
-day are listed alphabetically.
+**10 oldest unfinished kits** shows paintings you can still work on. It includes
+**Received, not started**, **Started** and **On hold**. A completed painting
+stays out of this list even after you match it to an older order.
 
-The **10 oldest unfinished kits** and **10 newest unfinished kits** use the same
-dates and period, but include only kits in hand: **Received**, **Started**, or
-**On hold**. Completed, abandoned, wishlist, and not-yet-received kits are excluded.
-Tap any row to open the kit.
+**10 newest unfinished kits** uses the same statuses. **10 newest kits** also
+includes finished paintings and other dated purchases. All three lists use
+the order date, falling back to the received date, and follow the selected
+year or month. Wish list and undated kits are excluded. Ties are alphabetical.
+Each row shows the status and date used. Tap it to open the painting.
 
 ### Totals
 
@@ -640,6 +640,12 @@ Depending on the selected period, Summary can show:
 - how many projects were put down and later resumed
 - diamonds still to place across the rest of the stash (All time only, since it
   is a fact about the stash as it stands rather than about a month)
+
+**Spent**, **Dearest** and **Best value** use the currency you chose in
+**Settings → You shop in** when any prices in the selected period use it.
+Otherwise Summary uses the currency with the most priced purchases in that
+period. Spending and shop totals show other currencies separately. Changing
+the preference leaves all saved prices and currencies as recorded.
 
 Diamonds placed in a month is counted from **progress history**: every change to
 a project's percentage is recorded with the date and the drill count at the time.

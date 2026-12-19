@@ -1,6 +1,6 @@
 {
   "name": "dazzle-diary",
-  "version": "4.0.0-rc.3",
+  "version": "4.0.0-rc.4",
   "private": true,
   "type": "module",
   "description": "Dazzle Diary — an offline-first diamond painting logbook that runs entirely on an Android phone",

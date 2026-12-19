@@ -194,7 +194,7 @@ export function buildPreview(cat, existing, input, shopName = 'Diamond Art Club'
     orders:orderCount, cancelledOrders:cancelledCount, lines:lineCount, skipped:skipped.length,
     multiItemOrders:orders.filter(o=>o.fragments.length>1).length,
     flagged:orders.filter(o=>o.paymentStatus && o.paymentStatus!=='paid')
-      .map(o=>({ref:o.ref,status:o.paymentStatus,total:o.total}))
+      .map(o=>({ref:o.ref,status:o.paymentStatus,total:o.total,currency:o.currency}))
   }};
   refreshCounts(preview);
   return preview;

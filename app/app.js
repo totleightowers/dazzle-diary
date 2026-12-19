@@ -3188,6 +3188,7 @@ function paintImportPick(state) {
 function paintImportReview() {
   const P = S.importPreview, sum = P.summary;
   const kits = P.kits, tab = S.importTab;
+  const currencyChanges = kits.filter(k => k.currencyChange && !k.priceUpdate.yours);
   const visible = tab === 'all' ? kits : tab === 'new' ? kits.filter((k) => !k.duplicate)
                 : tab === 'dupe' ? kits.filter((k) => k.duplicate) : [];
   const defs = [
@@ -3229,7 +3230,7 @@ function paintImportReview() {
             sum.pricing.list ? `; <strong>${sum.pricing.list}</strong> use today's catalogue price` : ''}${
             sum.pricing.none ? `; <strong>${sum.pricing.none}</strong> have no price available` : ''}.</span></div>` : ''}
         ${sum.flagged.map((f) => `<div class="notice warn" style="margin-top:12px">${svg('info', 18)}
-          <span>Order ${h(f.ref)} is marked <strong>${h(f.status.replace(/_/g, ' '))}</strong>, so its ${money(f.total)} total may not be what you paid.</span></div>`).join('')}
+          <span>Order ${h(f.ref)} is marked <strong>${h(f.status.replace(/_/g, ' '))}</strong>, so its ${h(money(f.total, f.currency))} total may not be what you paid.</span></div>`).join('')}
         ${P.warnings.map((w) => `<div class="notice warn" style="margin-top:12px">${svg('info', 18)}<span>${h(w)}</span></div>`).join('')}
       ` : ''}
 
@@ -3244,19 +3245,24 @@ function paintImportReview() {
 
       ${tab === 'dupe' && (sum.priceChanges || sum.priceYours) ? `
         <div class="notice" style="margin-top:16px">${svg('info', 18)}
-          <span>${sum.priceChanges
-            ? `This order says a different price for <strong>${sum.priceChanges}</strong> of these —
-               a discount applied after they were logged, most often. Filling in blanks never
-               touches a price that is already set, so this is its own decision.`
-            : 'This order says a different price for some of these.'}${
-            sum.priceYours
-              ? ` <strong>${sum.priceYours}</strong> ${sum.priceYours === 1 ? 'is a figure' : 'are figures'}
-                  you typed yourself, and ${sum.priceYours === 1 ? 'it is' : 'they are'} left alone.`
-              : ''}</span></div>
+          <span>${sum.priceChanges ? 'Only prices in the same currency will be updated. ' : ''}
+          ${sum.priceYours ? 'Prices you typed yourself stay as saved.' : ''}</span></div>
         ${sum.priceChanges ? `
         <button class="btn wide" style="margin-top:10px" data-act="importprices">
           Update ${sum.priceChanges} price${sum.priceChanges === 1 ? '' : 's'}</button>` : ''}
       ` : ''}
+
+      ${tab === 'dupe' && currencyChanges.length ? `
+        <details class="sect" style="margin-top:16px">
+          <summary>Different currency · ${currencyChanges.length} kept as saved</summary>
+          <p>These prices are excluded from bulk updates. Only change one if the order shows the currency you paid in.</p>
+          ${currencyChanges.map(k => `<div class="panel pad-in" style="margin-top:8px">
+            <p>${h(k.loggedTitle)} · ${h(k.orderRef)}${k.qty > 1 ? ` · Copy ${k.copy}` : ''}</p>
+            <p>Saved ${h(money(k.priceUpdate.from, k.currencyChange.from))} · Order ${h(money(k.price, k.currency))}</p>
+            ${k.currencyChange.allowed ? `<button class="btn wide" data-act="importcurrency" data-k="${h(k.key)}">Change price and currency</button>`
+              : 'Check the other saved costs on this painting before changing currency.'}
+          </div>`).join('')}
+        </details>` : ''}
 
       ${tab === 'skipped' ? [['unknown', 'Not matched to the catalogue'], ['notKit', 'Tools and supplies']].map(([kind, label]) => {
         const items = P.skipped.filter(s => s.kind === kind);
@@ -3854,9 +3860,9 @@ route(/^#\/summary$/, async () => {
         tile(t.streak, num(t.streak), `day${t.streak === 1 ? '' : 's'} in a row — your longest run`),
         tile(t.sessions, num(t.sessions), `session${t.sessions === 1 ? '' : 's'}`),
         tile((t.spendBy || []).length, (t.spendBy || []).length
-          ? money(t.spendBy[0].total, t.spendBy[0].currency) : '',
+          ? h(money(t.spendBy[0].total, t.spendBy[0].currency)) : '',
           `${SUMMARY.year ? 'spent on what you bought' : 'spent'}${(t.spendBy || []).length > 1
-            ? ' · plus ' + t.spendBy.slice(1).map((x) => money(x.total, x.currency)).join(', ') : ''}`),
+            ? ' · plus ' + t.spendBy.slice(1).map((x) => h(money(x.total, x.currency))).join(', ') : ''}`),
         tile(t.days && t.hours, hoursText(t.hours / (t.days || 1)), 'on an average day at it'),
         tile(t.everHeld, num(t.everHeld), 'put down and picked back up'),
         // the other half of the diamond picture, and only ever a whole-stash one
@@ -3887,10 +3893,12 @@ route(/^#\/summary$/, async () => {
       ${section('Your stash', [
         pair('Canvas', 'Biggest', r.biggestSize, 'Smallest', r.smallestSize, (_v, x) => sizeOf(x)),
         pair('Diamonds', 'Most diamonds', r.mostDiamonds, 'Fewest diamonds', r.fewestDiamonds, (v) => bigNum(v)),
-        rec('Dearest', r.dearest, (v, x) => money(v, x.currency)),
-        rec('Best value', r.bestValue, (v, x) => money(v, x.currency) + '/1k')
-      ], `Across everything you own. Best value is what a canvas cost per thousand diamonds \u2014 the only fair way to hold a small dear kit against a big cheap one.${
-        s.currencies > 1 ? ` Dearest and best value are ranked among the kits you paid for in ${h(s.mainCurrency)}: without exchange rates, holding those against a price in another currency would be a guess.` : ''}`)}
+        rec('Dearest', r.dearest, (v) => h(money(v, s.mainCurrency))),
+        rec('Best value', r.bestValue, (v) => h(money(v, s.mainCurrency)) + '/1k')
+      ], `Best value is the price per thousand diamonds.${
+        s.mainCurrency && s.mainCurrency !== S.prefs.currency
+          ? ` No prices in ${h(S.prefs.currency)} for this period. Spending and price records use ${h(s.mainCurrency)}, the most common purchase currency here.`
+          : s.currencies > 1 ? ` Dearest and best value compare only purchases in ${h(s.mainCurrency)}. Other currencies are shown separately.` : ''}`)}
 
       <section aria-labelledby="artists-to-try-title" id="artists-to-try">
         <h3 class="label" id="artists-to-try-title">Artists still to try</h3>
@@ -3926,26 +3934,23 @@ route(/^#\/summary$/, async () => {
                 <span style="display:block;height:100%;width:${share}%;background:${
                   sid ? `var(--shop-${sid})` : 'var(--accent)'}"></span></span>
             </span>
-            <span class="v tnum" style="white-space:nowrap">${sh.n}
-              <span style="color:var(--ink-mute);font-weight:400">${sh.spend ? ' · ' + money(sh.spend) : ''}</span></span>
+            <span class="v tnum" style="max-width:55%;overflow-wrap:anywhere">${sh.n}
+              ${sh.spendBy.map(x => `<span style="display:block;color:var(--ink-mute);font-weight:400">${
+                h(money(x.total, x.currency))}</span>`).join('')}</span>
           </div>`;
         }).join('')}</div>
       </div>` : ''}
 
-      ${section('10 oldest kits', s.oldestKits.map((x, i) =>
-        rec(`${i + 1} · ${x.dateType}`, x, () => h(dateText(x.date)))),
-        'Up to ten kits by earliest order date, or received date when no order date is known. Uses the selected period; wishlist and undated kits are excluded.')}
-
-      ${section('10 newest kits', s.newestKits.map((x, i) =>
-        rec(`${i + 1} · ${x.dateType}`, x, () => h(dateText(x.date)))),
-        'Up to ten kits by latest order date, or received date when no order date is known. Uses the selected period; wishlist and undated kits are excluded.')}
-
       ${section('10 oldest unfinished kits', s.oldestUnfinishedKits.map((x, i) =>
-        rec(`${i + 1} · ${x.dateType}`, x, () => h(dateText(x.date)))),
+        rec(`${i + 1} · ${statusOf(x.status).short} · ${x.dateType}`, x, () => h(dateText(x.date)))),
         'Received, started or on hold only. Earliest order date first, falling back to received date. Uses the selected period; undated kits are excluded.')}
 
+      ${section('10 newest kits', s.newestKits.map((x, i) =>
+        rec(`${i + 1} · ${statusOf(x.status).short} · ${x.dateType}`, x, () => h(dateText(x.date)))),
+        'Up to ten kits by latest order date, or received date when no order date is known. Uses the selected period; wishlist and undated kits are excluded.')}
+
       ${section('10 newest unfinished kits', s.newestUnfinishedKits.map((x, i) =>
-        rec(`${i + 1} · ${x.dateType}`, x, () => h(dateText(x.date)))),
+        rec(`${i + 1} · ${statusOf(x.status).short} · ${x.dateType}`, x, () => h(dateText(x.date)))),
         'Received, started or on hold only. Latest order date first, falling back to received date. Uses the selected period; undated kits are excluded.')}
 
       ${colourSection}
@@ -4103,9 +4108,8 @@ route(/^#\/settings$/, async () => {
         <div class="seg">${CURRENCIES.map((c) =>
           `<button data-act="cur" data-k="${c}" aria-pressed="${S.prefs.currency === c}">${SYMBOL[c]} ${c}</button>`).join('')}</div>
         <p style="margin:8px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
-          Most of these shops quote the same figure in every market — Diamond Art Club's 62.99 is $62.99
-          in the US and £62.99 here, which their receipts confirm. Mystical Dream Diamonds is different:
-          it prices in Canadian dollars, so its kits are shown as CA$ and converted by your card, not by us.</p>
+          Summary shows this currency first when you have purchases in it. Prices stay in their
+          original currencies, with separate totals and no exchange rate conversion.</p>
       </div>
 
       <div>
@@ -4837,13 +4841,17 @@ async function handleClick(e) {
     } catch (e) { toast(e.message); el.disabled = false; }
   }
   else if (act === 'importback') { forgetImport(); render(); }
-  else if (act === 'importprices') {
-    const kits = (S.importPreview.kits || []).filter((k) => k.priceUpdate && !k.priceUpdate.yours);
+  else if (act === 'importprices' || act === 'importcurrency') {
+    const confirmCurrency = act === 'importcurrency' ? el.dataset.k : undefined;
+    const kits = S.importPreview.kits.filter(k => k.priceUpdate && !k.priceUpdate.yours &&
+      (confirmCurrency ? k.key === confirmCurrency && k.currencyChange?.allowed : !k.currencyChange));
     if (!kits.length) { toast('No prices to update'); return; }
+    const first = kits[0];
+    if (confirmCurrency && !confirm(`${first.loggedTitle} — replace ${money(first.priceUpdate.from, first.currencyChange.from)} with ${money(first.price, first.currency)}?`)) return;
     el.disabled = true;
     try {
       const r = await api('/import/prices', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kits }) });
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kits, confirmCurrency }) });
       toast(r.updated ? `${r.updated} price${r.updated === 1 ? '' : 's'} updated`
                       : 'Nothing needed changing');
       forgetImport();
