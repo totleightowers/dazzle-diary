@@ -19,7 +19,7 @@ import { gridProgress } from '../core/progress-grid.js';
 import * as idb from './idb.js';
 import { SHOPS, shopById, toRow } from '../core/shops.js';
 import { norm } from '../core/match.js';
-import { reconcile, canLink, canConfirmOtherOrder, extraOrders, refreshCounts } from '../core/order-match.js';
+import { reconcile, canLink, canConfirmOtherOrder, canCombineCopies, extraOrders, refreshCounts } from '../core/order-match.js';
 import { buildPreview } from '../core/import.js';
 import { readXlsx, looksLikeXlsx } from '../core/xlsx.js';
 import { parseDacWorkbook, isDacWorkbook } from '../core/dacworkbook.js';
@@ -958,16 +958,20 @@ export async function localApi(path, opts = {}) {
   // A manual match records only the identity of this order line. Filling in
   // missing details and changing prices remain separate choices.
   if (p === '/import/link' && m === 'POST') {
-    const {id,kit,keepOrder} = json();
-    const row = await getProject(Number(id));
-    const extra=!!keepOrder;
-    if (!row || !kit?.key || (extra
-        ? row.order_ref!==keepOrder || !canConfirmOtherOrder(row,kit)
-        : !canLink(row,kit)) ||
-        (await projects()).some(x=>x.import_key===kit.key || extraOrders(x).some(o=>o.key===kit.key)))
-      throw new Error('This copy already has a different match. Review the order again.');
-    if (extra) row.extra_orders=[...extraOrders(row),{key:kit.key,ref:kit.orderRef}];
-    else row.import_key=kit.key;
+    const {id,kit,keepOrder,primaryKey} = json();
+    const rows = await projects();
+    const row = rows.find(r=>r.id===Number(id));
+    const claimed = (key,except) => rows.some(x=>
+      (x.id!==except && x.import_key===key) || extraOrders(x).some(o=>o.key===key));
+    const allowed = row && kit?.key && !claimed(kit.key) && (primaryKey
+      ? !keepOrder && canCombineCopies(row,kit,primaryKey) && !claimed(primaryKey,row.id)
+      : keepOrder ? row.order_ref===keepOrder && canConfirmOtherOrder(row,kit) : canLink(row,kit));
+    if (!allowed) throw new Error('This copy already has a different match. Review the order again.');
+    if (primaryKey || keepOrder) {
+      // Pin the original line even if it was only inferred in this scan.
+      if (primaryKey) row.import_key=primaryKey;
+      row.extra_orders=[...extraOrders(row),{key:kit.key,ref:kit.orderRef}];
+    } else row.import_key=kit.key;
     row.updated_at=nowIso();
     await idb.put('projects',row);
     return {id:row.id,title:row.title,status:row.status};
