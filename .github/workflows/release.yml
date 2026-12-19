@@ -41,6 +41,9 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > android/keystore.jks
             echo "signed=real" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
+            echo "::error::A release candidate requires the project signing key."
+            exit 1
           else
             echo "signed=ephemeral" >> "$GITHUB_OUTPUT"
           fi
@@ -58,6 +61,11 @@ jobs:
       - name: Release notes
         run: |
           {
+            if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
+              echo "**Release candidate for testing.** Save a backup off the device before updating."
+              echo "Install over your current copy to keep your logbook. Android normally blocks downgrades."
+              echo
+            fi
             echo "Install on Android: download \`dazzle-diary.apk\` and open it."
             echo
             if [ "${{ steps.key.outputs.signed }}" = "real" ]; then
@@ -74,6 +82,7 @@ jobs:
           files: android/dazzle-diary.apk
           body_path: NOTES.md
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-rc.') }}
 
       - name: Never leave a key on the runner
         if: always()
