@@ -44,8 +44,22 @@ function compatible(row,kit) {
   return canLink(row,kit) && row.status!=='wishlist' && sameKit(row,kit);
 }
 
-// Reserve a copy only for its primary line. The only exception to one-to-one
-// matching is a different order explicitly confirmed by the painter.
+// Only the occurrence may differ. A shared title or even a shared order
+// number is insufficient evidence that two lines are the same variant.
+export function canCombineCopies(row,kit,primaryKey) {
+  if (!Number.isSafeInteger(kit.qty) || kit.qty<2 || !primaryKey || primaryKey===kit.key || !ref(kit.orderRef) ||
+      row.shop!==kit.shop || !compatible(row,{...kit,key:primaryKey})) return false;
+  try {
+    const a=JSON.parse(decodeURIComponent(primaryKey));
+    const b=JSON.parse(decodeURIComponent(kit.key));
+    return [a,b].every(line=>Array.isArray(line) && line.length===5 &&
+      line[0]===kit.shop && line[1]===ref(kit.orderRef) && line[2]===norm(kit.rawTitle) &&
+      Number.isSafeInteger(line[4]) && line[4]>0) && a[3]===b[3] && a[4]!==b[4];
+  } catch { return false; }
+}
+
+// Only the primary line reserves the painting. Extra lines always require
+// a prior explicit decision, even when two copies appear on the same order.
 export function reconcile(kits, rows) {
   const used = new Set();
   const matches = new Map();
@@ -65,6 +79,7 @@ export function reconcile(kits, rows) {
     if (extra) matches.set(kit,extra);
     kit.extraOrder=!!extra;
     kit.savedOrder=extra?.order_ref;
+    kit.combinedCopy=!!extra && (!kit.savedOrder || ref(kit.savedOrder)===ref(kit.orderRef));
     delete kit.reviewMatch;
   }
   const candidates = new Map();
@@ -87,9 +102,11 @@ export function reconcile(kits, rows) {
     }
     take(kit,row);
   }
+  const primaryKeys=new Map();
+  for (const [kit,row] of matches) if (!kit.extraOrder) primaryKeys.set(row.id,kit.key);
   for (const kit of kits) {
     const row=matches.get(kit);
-    if (!row && rows.some(r=>otherOrder(r,kit))) kit.reviewMatch=true;
+    if (!row && rows.some(r=>otherOrder(r,kit) || canCombineCopies(r,kit,primaryKeys.get(r.id)))) kit.reviewMatch=true;
     kit.duplicate=!!row;
     kit.duplicateId=row?.id ?? null;
     kit.loggedTitle=row?.title;

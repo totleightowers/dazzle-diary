@@ -127,3 +127,64 @@ test('a confirmed extra order never absorbs another quantity or changes a saved 
   assert.equal(canConfirmOtherOrder(row,kits[0]),false);
   assert.equal(row.import_key,'first');
 });
+
+test('a second quantity stays separate until the painter confirms one physical painting', async()=>{
+  const {dacOrder,orderLine,scanResult}=await import('./dacordersfixture.mjs');
+  const title='Glass Lanterns';
+  const m=await mount({products:[{...products[0],title,handle:'lanterns'}],width:1028});
+  await m.sync();
+  const saved=await m.seed({title,shop:'dac',dac_handle:'lanterns',status:'received',shape:'Square',
+    notes:'Original',price:34,currency:'GBP'});
+  const before=await m.api('/projects/'+saved.id);
+  const body=JSON.stringify(scanResult([dacOrder({name:'#591',lines:[orderLine(title,{quantity:2})]})]));
+  const preview=()=>m.api('/import/dac-preview',{method:'POST',body});
+  const {kits:[first,second]}=await preview();
+  assert.equal(first.duplicateId,saved.id);
+  assert.ok(second.reviewMatch && !second.duplicate);
+  for (const primaryKey of [second.key,'invalid',first.key.replace('591','590')]) {
+    await assert.rejects(m.api('/import/link',{method:'POST',body:{id:saved.id,kit:second,primaryKey}}));
+  }
+  await m.go('#/import');
+  await m.window.__dacOrdersDone(body);
+  assert.equal(m.find('[data-act="commit"]').disabled,true);
+  await m.tap('[data-act="linkexisting"]');
+  const match='[data-match-id="'+saved.id+'"]';
+  assert.ok(await m.until(()=>m.find(match)));
+  assert.match(m.find(match).textContent,/Count as one painting/);
+  m.answerConfirms(false);
+  await m.tap(match);
+  assert.deepEqual(await m.api('/projects/'+saved.id),before);
+  m.answerConfirms(true);
+  await m.tap(match);
+  const linked=await m.api('/projects/'+saved.id);
+  assert.equal(linked.import_key,first.key);
+  assert.equal(linked.extra_orders[0].key,second.key);
+  for(const f of Object.keys(before)) if(f!=='updated_at') assert.deepEqual(linked[f],before[f],f);
+  const again=await preview();
+  assert.equal(again.summary.newKits,0);
+  assert.equal(again.kits[1].duplicateId,saved.id);
+  assert.ok(again.kits[1].combinedCopy && !again.kits[1].priceUpdate && !again.kits[1].fills);
+  await m.tap('[data-act="undoextra"]');
+  assert.equal(m.find('[data-act="commit"]').disabled,true);
+  const restored=await preview();
+  assert.deepEqual(restored.kits.map(k=>k.duplicateId),[saved.id,null]);
+  const {job}=await m.api('/import/commit',{method:'POST',body:{kits:[restored.kits[1]]}});
+  assert.ok(await m.until(async()=> (await m.api('/jobs/'+job)).state==='done'));
+  const separate=await preview();
+  assert.equal(separate.summary.newKits,0);
+  assert.equal(new Set(separate.kits.map(k=>k.duplicateId)).size,2);
+});
+
+test('only matching shop, order, item and variant can be combined explicitly',async()=>{
+  const {orderKey,canCombineCopies}=await import('../app/core/order-match.js');
+  const item={shop:'dac',handle:'kit',title:'Garden',rawTitle:'Garden',orderRef:'#72',shape:'Square',qty:2};
+  const row={shop:'dac',dac_handle:'kit',order_ref:'72',status:'completed',shape:'Square'};
+  const seen=new Map();
+  const first=orderKey(item,'A',seen);
+  const second={...item,key:orderKey(item,'A',seen)};
+  assert.ok(canCombineCopies({...row,import_key:first},second,first));
+  for(const other of [{shop:'artisan'},{order_ref:'#8'},{shape:'Round'},{status:'wishlist'},{import_key:'unrelated'}])
+    assert.equal(canCombineCopies({...row,...other},second,first),false);
+  assert.equal(canCombineCopies(row,second,orderKey(item,'B',seen)),false);
+  assert.equal(canCombineCopies(row,second,orderKey({...item,rawTitle:'Other'},'A',seen)),false);
+});

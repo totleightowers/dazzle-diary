@@ -551,7 +551,7 @@ In **Review import**, check **Logged** first. A matching listing can identify a 
 
 If the same physical painting appears on two orders, the new line starts unchecked. Choose **Match existing painting**, find the copy marked **Different order** and check both numbers. Confirm only if both orders refer to the same physical painting. The app keeps the saved order, price and dates. Future scans show the extra line under **Logged**. Use **Undo match** there to return it to **New**, unchecked. If you bought a second painting, select the new line to import it separately.
 
-Copies on an order are listed individually. Check the shop, order number and shape when you own several copies. Select another copy to import it separately.
+Copies on an order are listed individually. If the order says two and you only kept one painting, choose **Match existing painting** on the extra line. Tap the saved painting marked **Count as one painting** and confirm. You can tap anywhere on its card. Both lines appear under **Logged**, and **Undo match** restores the extra line to **New**. If you own both copies, select the second line to import it separately.
 
 ### Ambiguous titles
 

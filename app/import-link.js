@@ -1,14 +1,15 @@
 import { api } from './api.js';
 import { norm } from './core/match.js';
-import { canLink, canConfirmOtherOrder, refreshCounts } from './core/order-match.js';
+import { canLink, canConfirmOtherOrder, canCombineCopies, refreshCounts } from './core/order-match.js';
 
 export async function chooseExisting(state,kit,paint,h,statusOf,toast) {
   const preview=state.importPreview;
   const used=new Map(preview.kits.filter(k=>k.duplicate && !k.extraOrder).map(k=>[k.duplicateId,k]));
   const rows=(await api('/projects')).filter(r=>!r.shop || r.shop===kit.shop);
   if (state.importPreview!==preview) return;
+  const sibling=r=>canCombineCopies(r,kit,used.get(r.id)?.key) ? used.get(r.id) : null;
   function reason(r) {
-    if (canConfirmOtherOrder(r,kit)) return '';
+    if (sibling(r) || canConfirmOtherOrder(r,kit)) return '';
     const taken=used.get(r.id);
     if (taken) return `Already logged on ${taken.orderRef}${taken.qty>1?' · Copy '+taken.copy+' of '+taken.qty:''}`;
     if (canLink(r,kit)) return '';
@@ -42,28 +43,38 @@ export async function chooseExisting(state,kit,paint,h,statusOf,toast) {
     const hits=rows.filter(r=>q ? [r.title,r.artist,r.order_ref].some(v=>search(v).includes(q))
       : !reason(r) || (r.dac_handle && r.dac_handle===kit.handle) || norm(r.title)===norm(kit.title));
     options.innerHTML=hits.map(r=>{
-      const blocked=reason(r);
-      const note=blocked || (canConfirmOtherOrder(r,kit)?'Different order · Confirm same painting':'');
+      const blocked=reason(r), first=sibling(r);
+      const extra=canConfirmOtherOrder(r,kit);
+      const details=[r.artist,r.shape,statusOf(r.status).label,r.date_completed,
+        first?null:r.order_ref,r.location].filter(Boolean).join(' · ');
+      const action=first?'Count as one painting':extra?'Confirm same painting':'';
+      const note=first?`Copy ${first.copy} of ${kit.qty} already logged`:extra?'Different order':blocked;
       return `<button class="checkrow" ${blocked?'disabled':`data-match-id="${r.id}"`}>
-      ${r.cover?`<img width="48" height="48" loading="lazy" alt="" style="object-fit:contain" src="/covers/${h(encodeURIComponent(r.cover))}">`:''}
-      <span style="min-width:0;text-align:left;overflow-wrap:anywhere"><strong>${h(r.title)}</strong><br>
-        ${h([r.artist,r.shape,statusOf(r.status).label,r.date_completed,r.order_ref,r.location].filter(Boolean).join(' · '))}
-        ${note?`<br><strong>${h(note)}</strong>`:''}</span>
+        ${r.cover?`<img width="48" height="48" loading="lazy" alt="" src="/covers/${h(encodeURIComponent(r.cover))}">`:''}
+        <span class="match-details">
+          <strong>${h(r.title)}</strong>
+          <span>${h(details)}</span>
+          ${note?`<span class="match-note">${h(note)}</span>`:''}
+          ${action?`<strong class="match-action">${action}</strong>`:''}
+        </span>
       </button>`;
     }).join('') || '<p>No paintings found for this shop. Try a title, artist or order number.</p>';
     for (const b of options.querySelectorAll('[data-match-id]')) b.onclick=async()=>{
       const selected=rows.find(r=>r.id===Number(b.dataset.matchId));
+      const first=sibling(selected);
       const keepOrder=canConfirmOtherOrder(selected,kit) ? selected.order_ref : null;
-      const message=keepOrder
+      const message=first
+        ? `Count copies ${first.copy} and ${kit.copy} of “${kit.title}” on ${kit.orderRef} as one painting?\n\nYour saved price, dates and progress stay the same. Cancel if you have two paintings.`
+        : keepOrder
         ? `Is “${kit.title}” on ${kit.orderRef} the same physical painting as “${selected.title}” on ${keepOrder}?\n\nKeep ${keepOrder}, its price and dates. Mark ${kit.orderRef} as logged for this painting. Cancel if you bought another copy.`
         : `Match “${kit.title}” to “${selected.title}” (${statusOf(selected.status).label})? No new painting will be added.`;
       if (!confirm(message)) return;
       b.disabled=true;
       try {
-        const row=await api('/import/link',{method:'POST',body:JSON.stringify({id:selected.id,kit,keepOrder})});
+        const row=await api('/import/link',{method:'POST',body:JSON.stringify({id:selected.id,kit,keepOrder,primaryKey:first?.key})});
         if(state.importPreview!==preview) return;
         Object.assign(kit,{duplicate:true,duplicateId:row.id,loggedTitle:row.title,loggedStatus:row.status,
-          extraOrder:!!keepOrder,savedOrder:keepOrder});
+          extraOrder:!!(first || keepOrder),combinedCopy:!!first,savedOrder:keepOrder});
         state.importSel.delete(kit.key);
         refreshCounts(preview);
         if (!preview.summary.newKits) state.importTab='dupe';
@@ -84,7 +95,7 @@ export async function undoExtraOrder(state,key,paint,toast) {
   try {
     await api('/import/unlink-extra',{method:'POST',body:JSON.stringify({id:kit.duplicateId,key})});
     if (state.importPreview!==preview) return;
-    Object.assign(kit,{duplicate:false,duplicateId:null,extraOrder:false,reviewMatch:true});
+    Object.assign(kit,{duplicate:false,duplicateId:null,extraOrder:false,combinedCopy:false,reviewMatch:true});
     state.importSel.delete(key);
     refreshCounts(preview);
     state.importTab='new';

@@ -3320,7 +3320,7 @@ const importRow = (r) => {
                  aria-label="Choose which canvas this is">${badge[0]}
           ${svg('chev', 10, 2.6)}</button>`}
   </div>${r.extraOrder?`<div class="tool-actions">
-    <span>Same painting · Kept order ${h(r.savedOrder)}</span>
+    <span>${r.combinedCopy?'Counted as one painting':'Same painting · Kept order '+h(r.savedOrder)}</span>
     <button class="chip" data-act="undoextra" data-k="${h(r.key)}">Undo match</button>
   </div>`:r.duplicate?'':`<div class="tool-actions">
     <button class="chip" data-act="linkexisting" data-k="${h(r.key)}">Match existing painting</button>

@@ -518,6 +518,19 @@ pre.licence {
   border-radius: var(--r-field); background: var(--surface);
   border: 1px solid var(--line); text-align: left; width: 100%;
 }
+/* A long list must scroll instead of squeezing rows below their contents. */
+#match-options .checkrow { flex:none; gap:14px; padding:14px; }
+#match-options img { flex:none; object-fit:contain; }
+.match-details { display:grid; flex:1; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.match-details > span { color:var(--ink-mid); font-size:14px; }
+.match-details .match-note { margin-top:4px; }
+.match-action { justify-self:start; padding:8px 14px; margin-top:4px; border-radius:24px;
+  color:var(--on-accent, #fff); background:var(--accent); font-size:14px; }
+@media (min-width:620px) {
+  .match-details { grid-template-columns:minmax(0,1fr) auto; column-gap:16px; }
+  .match-details > :not(.match-action) { grid-column:1; }
+  .match-action { grid-column:2; grid-row:1/4; align-self:center; max-width:14em; margin:0; text-align:center; }
+}
 .checkrow .rowmain {
   flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 11px;
   text-align: left; padding: 0;
