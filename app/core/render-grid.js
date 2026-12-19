@@ -1,4 +1,4 @@
-import { geometry } from './progress-grid.js';
+import { geometry, makeGrid } from './progress-grid.js';
 import { rgb } from './colourstats.js';
 
 // Full originals have their own cache names. The project flag alone can
@@ -154,7 +154,94 @@ function changed(rgba, shades, i, j) {
   return 2*(dr*r+dg*g+db*blue) >= r*r+g*g+blue*blue;
 }
 
-// Both estimates use the same neighbours, sections and exclusions.
+// Runs must fit inside a cut. Count only complete placements, so changing
+// tool size can reuse the two run-length histograms without reading the image.
+export function placementStats(section, size=3) {
+  if (!Number.isInteger(size) || size<2) throw new Error('Choose a multiplacer size of at least two.');
+  const {drills,confetti,blocking}=section;
+  function covered(runs) {
+    let total=0;
+    for (const [length,count] of runs) total+=(length-length%size)*count;
+    return total;
+  }
+  return {drills,confetti,blocking,horizontal:covered(section.horizontal),vertical:covered(section.vertical)};
+}
+
+function workMap(rgba, shades, region, cols, count) {
+  const empty=()=>({drills:0,confetti:0,blocking:0,horizontal:new Map(),vertical:new Map()});
+  const sections=Array.from({length:count},empty), total=empty();
+  const n=region.length;
+  const labels=new Int32Array(n), queue=new Int32Array(n);
+  const same=(i,j)=>!changed(rgba,shades,i,j);
+  // Flood from a fixed sample as well as checking the immediate neighbour.
+  // This prevents a slow gradient joining two very different colours.
+  for (let start=0; start<n; start++) {
+    const cut=region[start];
+    if (cut<0 || labels[start]) continue;
+    const label=start+1;
+    let area=1;
+    queue[0]=start;
+    labels[start]=label;
+    function visit(i,j) {
+      if (!labels[j] && region[j]===cut && same(i,j) && same(start,j)) {
+        labels[j]=label;
+        queue[area++]=j;
+      }
+    }
+    for (let k=0;k<area;k++) {
+      const i=queue[k], x=i%cols;
+      if (x) visit(i,i-1);
+      if (x+1<cols) visit(i,i+1);
+      if (i>=cols) visit(i,i-cols);
+      if (i+cols<n) visit(i,i+cols);
+    }
+    let square=false;
+    for (let k=0;area>=9 && k<area && !square;k++) {
+      const i=queue[k];
+      square=i%cols!==0 && i>=cols && labels[i-1]===label &&
+        labels[i-cols]===label && labels[i-cols-1]===label;
+    }
+    const s=sections[cut];
+    s.drills+=area;
+    if (area<=3) s.confetti+=area;
+    if (area>=9 && square) s.blocking+=area;
+  }
+  function record(runs,length) {
+    if (length>=2) runs.set(length,(runs.get(length)||0)+1);
+  }
+  // Scan each direction independently, with no row wrapping or bridging gaps.
+  function scan(offset,stride,length,axis) {
+    let start=offset;
+    for (let k=1; k<=length; k++) {
+      const i=offset+k*stride;
+      const cut=region[start];
+      if (cut>=0 && k<length && region[i]===cut && same(i,i-stride) && same(i,start)) continue;
+      if (cut>=0) record(sections[cut][axis],(i-start)/stride);
+      start=i;
+    }
+  }
+  for (let i=0;i<n;i+=cols) scan(i,1,cols,'horizontal');
+  for (let x=0;x<cols;x++) scan(x,cols,n/cols,'vertical');
+  for (const section of sections) {
+    total.drills+=section.drills;
+    total.confetti+=section.confetti;
+    total.blocking+=section.blocking;
+    for (const axis of ['horizontal','vertical']) {
+      for (const [length,num] of section[axis]) total[axis].set(length,(total[axis].get(length)||0)+num);
+    }
+  }
+  return {total,sections};
+}
+
+// Saved sections always win. A temporary grid never enables progress tracking.
+export function previewCuts(project) {
+  if (project.grid) return project.grid;
+  const cm=inches=>Math.round(inches*254)/100;
+  try {
+    return makeGrid(cm(project.width_in),cm(project.height_in),10,10);
+  } catch { return null; } // Missing dimensions or too many sections.
+}
+
 export function confettiMap(rgba, cols, rows, grid, colours) {
   const palette=kitPalette(colours);
   const shades=palette ? new Uint32Array(cols*rows) : null;
@@ -184,6 +271,7 @@ export function confettiMap(rgba, cols, rows, grid, colours) {
       if (y) compare(i,i-cols);
     }
   }
-  return {pairs,changes,sections,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,
+  const work=workMap(rgba,shades,region,cols,sections.length);
+  return {pairs,changes,sections,work,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,
     widths:shape.widths || Array(shape.cols).fill(1), heights:shape.heights || Array(shape.rows).fill(1)};
 }

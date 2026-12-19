@@ -6,14 +6,22 @@ For each axis the app samples 79 lines and measures the colour difference betwee
 
 The smallest tile scoring within 90% of the best match must span 5–64 pixels per drill. At least half the variation on each axis must follow the repeat, with an edge peak near a tile boundary of at least 1.35 times the mean (1.6 below 10 pixels to reduce JPEG block artefacts). A comparable finer repeat rules out grouping multiple drills together. The limits are 16 or more drills per side, 400,000 cells and 16,384 source pixels per side. The app skips an image when those checks fail.
 
-A drill colour is the mean of nine samples in a 3 × 3 arrangement. The same method applies to the overall figure and every section.
+A drill colour is the mean of nine samples in a 3 × 3 arrangement. The same method applies to the whole kit and every section.
 
 - **Kit palette** uses the project’s existing drill list, including any swatches resolved from the local drill catalogue. Every entry must have a valid six-digit RGB value, with at least two distinct shades. Each sample takes the closest shade by squared RGB distance. Ties favour the lower RGB value. Identical swatches count once, even across finishes. Neighbours matched to the same shade count as unchanged. Different matches count as a change if any sampled RGB channel differs by at least 28. For smaller differences, the sample difference projected onto the line between the two swatches must span at least half the distance between them. This reduces false changes when sparkle or compression pushes a single colour either side of the midpoint, while still allowing two close swatches to count.
 - **Visual estimate** applies to the whole picture if the list is missing, unreadable or lacks usable swatches. A horizontal or vertical neighbour pair counts as visibly different if any averaged RGB channel differs by at least 28 on a 0–255 scale.
 
 Both methods estimate colour changes from the render. The number of symbols, exact drill colours and time required cannot be inferred from it. Facets, compression and similar colours can bias the result. Regular textures can imitate a drill grid. Cropped or rescaled renders can fail detection.
 
-Cell centres determine membership in saved sections. Transparent samples and excluded sections contribute no pairs. The overall figure includes pairs across section boundaries. Each map tile only counts its internal pairs. Without saved sections, an 8 × 8 map divides the picture for display. The app saves no analysis or chart and changes no progress, sessions, or pace data.
+## Measuring work within cuts
+
+The preview uses saved sections, or temporary 10 × 10 cm cuts based on the kit dimensions. If dimensions are missing or the grid would exceed the supported limits, it uses an 8 × 8 preview. Drill centres determine membership, including the partial right and bottom cuts. Excluded sections and transparent samples are skipped. All four percentages use visible drill counts as their denominator. Whole-kit percentages sum the counts across cuts before dividing.
+
+- **Confetti** counts drills in side-connected groups of one to three. **Colour blocking** counts drills in groups of at least nine containing a solid 2 × 2 square. These are working definitions. They leave some drills in neither category.
+- A flood fill starts at the next unassigned drill in reading order. A drill must match both the adjacent drill and the starting drill, which limits drift across gradual colour changes. A group stops at a cut boundary.
+- **Horizontal** and **vertical** coverage use independent runs across rows and down columns. Each drill must match the previous drill and the first drill of the run. Gaps and cut edges break a run. In a run of length L, a tool of size N covers N × floor(L / N) drills. Both directions may cover the same drill. The preview keeps run lengths in memory so changing the tool does not require another image read.
+
+The translucent overlay uses actual section proportions over the uncropped render. Physical perforations can differ. Similar colours can merge separate symbols into one apparent block and overstate placement opportunities. A shop watermark may interrupt runs. The app saves no analysis or chart and changes no progress, sessions or pace data.
 
 ## Earlier labelled chart research
 

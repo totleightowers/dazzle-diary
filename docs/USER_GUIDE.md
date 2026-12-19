@@ -917,6 +917,12 @@ Open **Confetti preview** on a painting with full-size shop pictures saved on th
 
 **Kit palette** means each drill in the picture is matched to the closest shade in the painting’s saved drill list. Identical swatches count as one shade even if the finishes differ. When two drills match different shades, the preview checks that the colour change is large enough to discount small variations from sparkle or compression. If any swatches are missing or there are fewer than two distinct shades, **Visual estimate** compares colours directly in the picture. A colour count alone won’t enable palette matching. The preview checks the saved list each time you open it.
 
-Use the map to pick a busier patch or a calmer one. The numbers estimate how often adjacent drills look different, as percentages. Higher numbers and darker colours mean more changes. The map follows your saved sections or shows eight rows and eight columns. A dash means there are no neighbours to compare. Keep the picture and your section layout in the same orientation.
+Choose your multiplacer size from 2 to 15 drills. The preview starts at 3. Tap a measure to see its estimated percentage over the render. Tap a cut for its row, column and all four estimates. Use **Whole kit** to return to the overall figures. **Show grid** toggles the overlay. **Enlarge** helps you see and select small cuts. Drag the enlarged picture to move around.
+
+- **Confetti** counts drills in groups of one to three of the same apparent colour, connected along their sides.
+- **Colour blocking** counts drills in groups of nine or more that include a solid 2 × 2 patch. A long single line can be good for multiplacing without being a block.
+- **Horizontal** and **Vertical** show how many drills fit into full loads across rows or down columns, as pictured. For example, a line of seven gives two full loads of three and a spare. Compare directions to decide how to turn your canvas. A drill may fit both directions, so the percentages can overlap.
+
+The grid follows your saved sections, including excluded areas. Otherwise it estimates 10 × 10 cm cuts from the top left, with shorter cuts at the edges. Perforations can fall in different places. Without usable dimensions the preview uses eight rows and eight columns. A dash marks a cut with no visible drills. Keep the picture and section layout in the same orientation.
 
 Everything runs locally. The preview skips personal covers, progress photos, thumbnails and missing files. Similar shades can look identical and sparkle can make a colour look different. The preview leaves your progress and finish estimates alone. See [how the estimate works](CHART_METRICS.md).

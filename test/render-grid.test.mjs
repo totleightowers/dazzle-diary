@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeGrid} from '../app/core/progress-grid.js';
-import {renderPictures,profile,detectGrid,drillColours,confettiMap} from '../app/core/render-grid.js';
+import {renderPictures,profile,detectGrid,drillColours,confettiMap,previewCuts,placementStats} from '../app/core/render-grid.js';
 
 test('a saved original works even if imported without a fidelity flag',()=>{
   const covers=JSON.stringify(['x-full3.webp','x-full3.webp','gone-full3.png','own-more-full3.jpg',
@@ -136,4 +136,63 @@ test('whole and partial sections exclude blanks and never join row ends',()=>{
   assert.deepEqual([masked.changes,masked.pairs],[4,4]);
   assert.equal(masked.sections[1].pairs,0);
   assert.deepEqual(g.cells,[0,null]);
+});
+
+function sampleWork(w,h,colour,grid=makeGrid(w,h,w,h),palette) {
+  return confettiMap(image(w,h,colour),w,h,grid,palette).work;
+}
+
+test('confetti, blocking and the two placement directions measure different things',()=>{
+  const stats=(w,h,f)=>placementStats(sampleWork(w,h,f).total);
+  assert.deepEqual(stats(3,3,()=>0),{drills:9,confetti:0,blocking:9,horizontal:9,vertical:9});
+  assert.deepEqual(stats(4,4,(x,y)=>255*((x+y)%2)),{drills:16,confetti:16,blocking:0,horizontal:0,vertical:0});
+  assert.deepEqual(stats(10,2,(_,y)=>255*y),{drills:20,confetti:0,blocking:0,horizontal:18,vertical:0});
+  assert.deepEqual(stats(2,10,x=>255*x),{drills:20,confetti:0,blocking:0,horizontal:0,vertical:18});
+  assert.deepEqual(stats(7,1,x=>x<3?0:255),{drills:7,confetti:3,blocking:0,horizontal:6,vertical:0});
+  assert.equal(stats(4,2,()=>0).blocking,0);
+  assert.equal(stats(10,1,x=>10*x).confetti,10);
+});
+
+test('only whole loads fit and the same runs work for different head sizes',()=>{
+  const {total}=sampleWork(7,1,()=>0);
+  assert.deepEqual([2,3,4,7,8].map(size=>placementStats(total,size).horizontal),[6,6,4,7,0]);
+  assert.throws(()=>placementStats(total,1));
+  assert.throws(()=>placementStats(total,2.5));
+});
+
+test('seams split groups, transparent drills break runs, excluded sections contribute nothing',()=>{
+  const g=makeGrid(12,1,4,1);
+  g.cells[1]=null;
+  const data=image(12,1,()=>30);
+  data[4*9+3]=0;
+  const {total,sections}=confettiMap(data,12,1,g).work;
+  assert.deepEqual(placementStats(total),{drills:7,confetti:3,blocking:0,horizontal:3,vertical:0});
+  assert.deepEqual(sections.map(s=>s.drills),[4,0,3]);
+  const split=sampleWork(6,1,()=>0,makeGrid(6,1,2,1));
+  assert.deepEqual(placementStats(split.total),{drills:6,confetti:6,blocking:0,horizontal:0,vertical:0});
+});
+
+test('all measures use the same palette rules as neighbouring drills',()=>{
+  const contrast=(x,y)=>100+20*((x+y)%2);
+  const g=makeGrid(3,3,3,3);
+  const shades=[{hex:'640000'},{hex:'780000'}];
+  const work=palette=>placementStats(sampleWork(3,3,contrast,g,palette).total);
+  assert.equal(work(shades).confetti,9);
+  assert.equal(work(shades).horizontal,0);
+  assert.equal(work().blocking,9);
+  assert.deepEqual(work([...shades,{}]),work());
+});
+
+test('preview uses saved sections, then 10 cm cuts with partial edges, then equal tiles',()=>{
+  const project=Object.freeze({width_in:33,height_in:22});
+  const cuts=previewCuts(project);
+  assert.deepEqual(cuts,makeGrid(83.82,55.88,10,10));
+  const {sections,total}=sampleWork(336,224,()=>0,cuts);
+  assert.equal(total.drills,336*224);
+  assert.deepEqual([3,4,5].map(y=>sections[y*9+5].drills),[1640,1640,984]);
+  cuts.cells[0]=null;
+  assert.equal(previewCuts({grid:cuts}),cuts);
+  assert.equal(previewCuts({width_in:2}),null);
+  assert.equal(previewCuts({width_in:900,height_in:900}),null);
+  assert.equal(sampleWork(16,16,()=>0,previewCuts({})).sections.length,64);
 });

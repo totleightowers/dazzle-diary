@@ -1,9 +1,9 @@
-import { renderPictures, profile, detectGrid, drillColours, confettiMap } from './core/render-grid.js';
+import { renderPictures, profile, detectGrid, drillColours, confettiMap, previewCuts, placementStats } from './core/render-grid.js';
 
 export const fullPictures = project =>
   renderPictures(project, path => window.LogbookNative?.exists?.(path));
 
-function measure(image, grid, kitColours) {
+function measure(image) {
   const w=image.naturalWidth, h=image.naturalHeight;
   if (!w || !h || Math.max(w,h)>16384) return null;
   const canvas=document.createElement('canvas');
@@ -22,46 +22,122 @@ function measure(image, grid, kitColours) {
     if (!size) return null;
     const {cols,rows}=size;
     const colours=drillColours(read(cols*3,rows*3),cols,rows);
-    const map=confettiMap(colours,cols,rows,grid,kitColours);
-    return {map,cols,rows};
+    return {colours,cols,rows};
   } finally {
     canvas.width=canvas.height=0;
   }
 }
 
-function showMap(out,{map,cols,rows},saved) {
-  const pct=r=>Math.round(100*r.changes/r.pairs);
-  const tracks=spans=>spans.map(n=>`minmax(32px,${n}fr)`).join(' ');
-  const coord=i=>`Row ${1+Math.floor(i/map.cols)}, column ${1+i%map.cols}`;
-  let busiest=-1;
-  const cells=map.sections.map((r,i)=>{
-    if (!r.pairs) return `<span aria-label="${coord(i)}, unavailable">–</span>`;
-    if (busiest<0 || pct(r)>pct(map.sections[busiest])) busiest=i;
-    const n=pct(r);
-    const level=n<10?0:n<20?1:n<35?2:n<50?3:4;
-    return `<span data-level="${level}" aria-label="${coord(i)}, ${n}%">${n}</span>`;
-  }).join('');
+const metrics=[
+  ['confetti','Confetti','Drills in tiny groups of 1–3, joined along their sides.'],
+  ['blocking','Colour blocking','Drills in groups of 9 or more with at least one solid 2 × 2 patch.'],
+  ['horizontal','Horizontal','Drills you could place in full groups across a row.'],
+  ['vertical','Vertical','Drills you could place in full groups down a column.']
+];
+
+function showMap(out,image,{cols,rows},map,layout) {
   const method=map.paletteSize
-    ? `<strong>Kit palette</strong> · Each drill is matched to the nearest of ${map.paletteSize} saved shades. Tiny shifts between matches are ignored.`
-    : '<strong>Visual estimate</strong> · Using the picture alone. Palette matching needs a swatch for every drill colour and at least two distinct shades.';
-  out.innerHTML=`<h3>About ${pct(map)}% of neighbours look different</h3>
-    <p>${method}</p>
-    <p>Estimated from a ${cols} × ${rows} drill grid. Check that the picture matches your kit.</p>
-    ${busiest<0?'':`<p>${saved?'Your saved sections, in canvas order':'An 8 × 8 preview, in picture order'}. Higher numbers mean more visible colour changes (%). A dash means no comparison.</p>
-      <div class="confetti-scroll"><div class="confetti-map" style="grid-template-columns:${tracks(map.widths)};grid-template-rows:${tracks(map.heights)};aspect-ratio:${cols}/${rows}">${cells}</div></div>
-      ${pct(map.sections[busiest])>0?`<p>${coord(busiest)} is among the busiest at ${pct(map.sections[busiest])}%.</p>`:''}`}
-    <p>Similar colours can blend together and sparkle can add contrast. This is a visual guide. It doesn’t change your progress or predicted finish.</p>`;
+    ? `Kit palette · ${map.paletteSize} saved shades`
+    : 'Visual estimate · Using picture colours';
+  const tracks=spans=>spans.map(n=>`minmax(0,${n}fr)`).join(' ');
+  const coord=i=>`Row ${1+Math.floor(i/map.cols)}, column ${1+i%map.cols}`;
+  let active=0, selected=-1;
+  out.removeAttribute('aria-live');
+  out.innerHTML=`<p>${method} · ${cols} × ${rows} drill grid</p>
+    <label class="tool-fields">Multiplacer<select id="placer">
+      ${Array.from({length:14},(_,i)=>`<option value="${i+2}" ${i===1?'selected':''}>${i+2} drills</option>`).join('')}
+    </select></label>
+    <h3 aria-live="polite"></h3>
+    <div class="confetti-metrics">${metrics.map(([,name])=>`<button>${name}<strong></strong></button>`).join('')}</div>
+    <p id="metric-help"></p>
+    <p id="map-key"></p>
+    <div class="confetti-tools">
+      <button id="whole">Whole kit</button>
+      <button id="zoom-map" aria-pressed="false">Enlarge</button>
+      <button id="toggle-map" aria-pressed="true">Show grid</button>
+    </div>
+    <div class="confetti-scroll"><div class="confetti-render"><div class="confetti-map" style="grid-template-columns:${tracks(map.widths)};grid-template-rows:${tracks(map.heights)}">
+      ${map.work.sections.map(()=>'<button><span></span></button>').join('')}
+    </div></div></div>
+    <p>Tap a measure to map it, then a cut to see its estimates. Darker labels mean higher percentages. Enlarge to see small cuts. A dash marks an empty cut.</p>
+    <p>Similar colours can hide different symbols. Check the canvas before loading your pen.</p>
+    <p>Perforations may differ from the grid. Each direction is a separate option. Percentages can overlap. Your progress and finish estimate stay the same.</p>`;
+  const find=selector=>out.querySelector(selector);
+  const placer=find('#placer'), board=find('.confetti-map'), whole=find('#whole');
+  const render=find('.confetti-render'), zoom=find('#zoom-map'), toggle=find('#toggle-map');
+  // Keep the decoded original at its natural aspect ratio, including clipped edge cuts.
+  render.prepend(image);
+  zoom.onclick=()=>{
+    const enlarged=render.classList.toggle('enlarged');
+    zoom.setAttribute('aria-pressed',enlarged);
+    zoom.textContent=enlarged?'Fit width':'Enlarge';
+    const width=Math.max(map.cols,map.rows*image.naturalWidth/image.naturalHeight)*60;
+    render.style.minWidth=enlarged?Math.min(4096,Math.ceil(width))+'px':'';
+    if (selected>=0 && !board.hidden) {
+      const cell=board.children[selected], viewport=render.parentElement;
+      viewport.scrollLeft=cell.offsetLeft+(cell.offsetWidth-viewport.clientWidth)/2;
+      viewport.scrollTop=cell.offsetTop+(cell.offsetHeight-viewport.clientHeight)/2;
+    }
+  };
+  function showGrid(visible) {
+    board.hidden=!visible;
+    toggle.setAttribute('aria-pressed',visible);
+  }
+  toggle.onclick=()=>showGrid(board.hidden);
+  const cards=out.querySelectorAll('.confetti-metrics button');
+  const stats=s=>placementStats(s,Number(placer.value));
+  const pct=(s,key)=>Math.round(100*s[key]/s.drills);
+  function summary() {
+    const s=stats(selected<0 ? map.work.total : map.work.sections[selected]);
+    find('h3').textContent=`${selected<0?'Whole kit':coord(selected)} · ${s.drills.toLocaleString()} drills`;
+    whole.disabled=selected<0;
+    cards.forEach((button,i)=>{
+      button.setAttribute('aria-pressed',i===active);
+      button.querySelector('strong').textContent=pct(s,metrics[i][0])+'%';
+    });
+  }
+  function select(index) {
+    if (selected>=0) board.children[selected].setAttribute('aria-pressed',false);
+    selected=index;
+    if (index>=0) board.children[index].setAttribute('aria-pressed',true);
+    summary();
+  }
+  function update() {
+    summary();
+    const [key,name,help]=metrics[active];
+    find('#metric-help').textContent=help;
+    find('#map-key').textContent=`${name} (%) · ${layout} · ${map.cols} columns × ${map.rows} rows from top left`;
+    map.work.sections.forEach((section,i)=>{
+      const button=board.children[i];
+      if (!section.drills) {
+        button.firstElementChild.textContent='–';
+        button.disabled=true;
+        button.setAttribute('aria-label',coord(i)+', unavailable');
+        return;
+      }
+      const n=pct(stats(section),key);
+      button.firstElementChild.textContent=n;
+      button.setAttribute('aria-label',`${coord(i)}, ${name} ${n}%`);
+      button.setAttribute('aria-pressed',i===selected);
+      button.dataset.level=String(Math.min(4,Math.floor(n/(key==='confetti'?5:20))));
+    });
+  }
+  Array.from(board.children).forEach((button,i)=>button.onclick=()=>select(selected===i?-1:i));
+  cards.forEach((button,i)=>button.onclick=()=>{active=i;showGrid(true);update();});
+  placer.onchange=update;
+  whole.onclick=()=>select(-1);
+  update();
 }
 
 export function chartPage(root,bar,project,kitColours) {
   const files=fullPictures(project);
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div>
     <div class="scroll pad stack" style="padding-block:16px 32px">
-      ${files.length?`<p>Look for areas with lots of colour changes. Only full-size shop pictures saved on this device are checked.</p>
+      ${files.length?`<p>Find confetti, colour blocks and runs for your multiplacer. Only full-size shop pictures saved on this device are checked.</p>
         ${files.length>1?`<label class="tool-fields">Shop picture<select id="render-choice">
           ${files.map((_,i)=>`<option value="${i}">Picture ${i+1} of ${files.length}</option>`).join('')}
         </select></label>`:''}
-        <img id="render-preview" alt="Selected shop picture" style="width:100%;height:160px;object-fit:contain;flex:none">
+        <img id="render-preview" alt="Selected shop picture">
         <div id="chart-result" class="panel pad-in" aria-live="polite"></div>`:
       '<p>A full-size shop picture saved on this device is needed for a preview.</p>'}
     </div></div>`;
@@ -71,9 +147,11 @@ export function chartPage(root,bar,project,kitColours) {
   const out=document.getElementById('chart-result');
   let revision=0;
   async function check(start,automatic=false) {
+    out.before(image);
+    out.setAttribute('aria-live','polite');
     const token=++revision;
     let unreadable=0, emptyGrid=false;
-    const emptyMessage='Grid found, but there are no visible neighbours to compare. Check for excluded sections or transparent areas.';
+    const emptyMessage='Grid found, but there are no visible drills. Check for excluded sections or transparent areas.';
     for (let i=start; i<files.length; i++) {
       if (choice) choice.value=String(i);
       out.textContent=`Checking picture ${i+1} of ${files.length}…`;
@@ -81,9 +159,12 @@ export function chartPage(root,bar,project,kitColours) {
       try {
         await image.decode();
         if (token!==revision || !image.isConnected) return;
-        const result=measure(image,project.grid,kitColours);
-        if (result?.map.pairs) return showMap(out,result,!!project.grid);
+        const result=measure(image);
         if (result) {
+          const grid=previewCuts(project);
+          const layout=project.grid?'Saved sections':grid?'Approx. 10 × 10 cm cuts':'Equal sections';
+          const map=confettiMap(result.colours,result.cols,result.rows,grid,kitColours);
+          if (map.work.total.drills) return showMap(out,image,result,map,layout);
           emptyGrid=true;
           if (automatic) continue;
           out.textContent=emptyMessage;
