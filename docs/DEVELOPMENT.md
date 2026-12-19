@@ -365,6 +365,8 @@ It:
 5. uploads `dazzle-diary.apk` to the GitHub Release;
 6. deletes the restored key from the runner.
 
+Push a signed tag such as `v4.0.0-rc.1` for a release candidate. The workflow requires the project key and marks the candidate as a GitHub prerelease so the stable download stays in place. Increase the Android version code again for each subsequent candidate and the final release.
+
 A release signed with an ephemeral key cannot upgrade an installation signed with the real project key.
 
 ## Source organisation
