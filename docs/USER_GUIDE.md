@@ -549,6 +549,8 @@ Order records and imported files stay on your device. There is no Dazzle Diary s
 
 In **Review import**, check **Logged** first. A matching listing can identify a painting even after the shop changes its name. Under **New**, choose **Match existing painting**, search by title or artist and confirm the specific copy. This saves the link straight away. Your title, dates, completion, rating, sessions, photos and price stay as they are. Filling blanks and correcting prices are separate actions under Logged.
 
+If the same physical painting appears on two orders, the new line starts unchecked. Choose **Match existing painting**, find the copy marked **Different order** and check both numbers. Confirm only if both orders refer to the same physical painting. The app keeps the saved order, price and dates. Future scans show the extra line under **Logged**. Use **Undo match** there to return it to **New**, unchecked. If you bought a second painting, select the new line to import it separately.
+
 Copies on an order are listed individually. Check the shop, order number and shape when you own several copies. Select another copy to import it separately.
 
 ### Ambiguous titles

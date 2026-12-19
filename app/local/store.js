@@ -19,7 +19,7 @@ import { gridProgress } from '../core/progress-grid.js';
 import * as idb from './idb.js';
 import { SHOPS, shopById, toRow } from '../core/shops.js';
 import { norm } from '../core/match.js';
-import { reconcile, canLink, refreshCounts } from '../core/order-match.js';
+import { reconcile, canLink, canConfirmOtherOrder, extraOrders, refreshCounts } from '../core/order-match.js';
 import { buildPreview } from '../core/import.js';
 import { readXlsx, looksLikeXlsx } from '../core/xlsx.js';
 import { parseDacWorkbook, isDacWorkbook } from '../core/dacworkbook.js';
@@ -917,7 +917,7 @@ export async function localApi(path, opts = {}) {
        now says what it could fill in, and fills nothing that is not empty. */
     const byId = new Map(rows.map(r => [r.id, r]));
     for (const k of preview.kits || []) {
-      if (!k.duplicate || k.duplicateId == null) continue;
+      if (!k.duplicate || k.extraOrder || k.duplicateId == null) continue;
       const have = byId.get(k.duplicateId);
       k.fills = importFills(have, k);
       k.fillCount = Object.keys(k.fills || {}).length;
@@ -958,15 +958,29 @@ export async function localApi(path, opts = {}) {
   // A manual match records only the identity of this order line. Filling in
   // missing details and changing prices remain separate choices.
   if (p === '/import/link' && m === 'POST') {
-    const {id,kit} = json();
+    const {id,kit,keepOrder} = json();
     const row = await getProject(Number(id));
-    if (!row || !kit?.key || !canLink(row,kit) ||
-        (await projects()).some(x=>x.id!==row.id && x.import_key===kit.key))
+    const extra=!!keepOrder;
+    if (!row || !kit?.key || (extra
+        ? row.order_ref!==keepOrder || !canConfirmOtherOrder(row,kit)
+        : !canLink(row,kit)) ||
+        (await projects()).some(x=>x.import_key===kit.key || extraOrders(x).some(o=>o.key===kit.key)))
       throw new Error('This copy already has a different match. Review the order again.');
-    row.import_key=kit.key;
+    if (extra) row.extra_orders=[...extraOrders(row),{key:kit.key,ref:kit.orderRef}];
+    else row.import_key=kit.key;
     row.updated_at=nowIso();
     await idb.put('projects',row);
     return {id:row.id,title:row.title,status:row.status};
+  }
+
+  if (p === '/import/unlink-extra' && m === 'POST') {
+    const {id,key}=json();
+    const row=await getProject(Number(id));
+    if (!row || !extraOrders(row).some(o=>o.key===key)) throw new Error('Review the order again.');
+    row.extra_orders=extraOrders(row).filter(o=>o.key!==key);
+    row.updated_at=nowIso();
+    await idb.put('projects',row);
+    return {ok:true};
   }
 
   /* Correcting a price is its own decision, kept apart from the blanks-only
@@ -977,7 +991,7 @@ export async function localApi(path, opts = {}) {
     for (const k of kits) {
       if (!k.priceUpdate) continue;
       const row = await getProject(Number(k.duplicateId));
-      if (!row) continue;
+      if (!row || k.extraOrder || extraOrders(row).some(o=>o.key===k.key)) continue;
       if (row.price_source === 'you') { kept++; continue; }
       if (k.price == null || (Math.abs(Number(row.price) - Number(k.price)) < 0.005
           && (!k.currency || row.currency === k.currency))) continue;
@@ -996,7 +1010,7 @@ export async function localApi(path, opts = {}) {
     let filled = 0, fields = 0;
     for (const k of kits) {
       const row = await getProject(Number(k.duplicateId));
-      if (!row) continue;
+      if (!row || k.extraOrder || extraOrders(row).some(o=>o.key===k.key)) continue;
       const patch = importFills(row, k);
       const keys = Object.keys(patch);
       if (!keys.length) continue;
@@ -1024,7 +1038,7 @@ export async function localApi(path, opts = {}) {
           job.done = ++i;
           job.message = `Fetching covers · ${i} of ${kits.length}`;
         }
-        const seen = new Set((await projects()).map(r=>r.import_key).filter(Boolean));
+        const seen = new Set((await projects()).flatMap(r=>[r.import_key,...extraOrders(r).map(o=>o.key)]).filter(Boolean));
         const ts = nowIso();
         for (const k of kits) {
           const key = k.key;
@@ -1616,6 +1630,7 @@ export async function localApi(path, opts = {}) {
           let touched = false;
           if (mine.backup_id) delete row.backup_id;
           if (mine.import_key) delete row.import_key;
+          if (mine.extra_orders) delete row.extra_orders;
           if (mine.legacy_key) delete row.legacy_key;
           if (mine.title && ((source.backup_id && mine.backup_id===source.backup_id) || (legacyKey && mine.legacy_key===legacyKey))) delete row.title;
           if (row.tags) {

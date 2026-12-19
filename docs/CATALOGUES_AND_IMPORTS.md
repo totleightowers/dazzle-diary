@@ -152,6 +152,8 @@ buy this. The **Logged** tab now offers to fill the blanks on everything it
 matched — order date above all, plus order reference, artist, size and the rest.
 It fills only; anything typed by hand is left alone.
 
+When an order number differs for the same kit, the importer leaves the line unchecked. The picker can record an explicitly confirmed extra line in the project's optional `extra_orders` list. Each entry holds the scan key and order reference. It leaves the primary match intact, contributes no price or missing fields and can be removed from **Logged**. Another quantity on the same order still needs a separate copy. The list travels with the project in a backup. Restoring over an existing local list preserves local decisions, including an empty list after an undo.
+
 Lines the catalogue cannot match are matched against the logbook by title
 instead. Shops retire listings, and a kit bought a year ago may not be sold any
 more — those are exactly the oldest and most likely undated projects.
