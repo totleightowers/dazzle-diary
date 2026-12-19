@@ -1,5 +1,5 @@
 import { readBackup, writeBackup } from './backup.js';
-import { chooseExisting } from './import-link.js';
+import { chooseExisting, undoExtraOrder } from './import-link.js';
 import { isOwned } from './core/ownership.js';
 import { chartPage, fullPictures } from './chart.js';
 import { comparePage } from './compare.js';
@@ -3319,7 +3319,10 @@ const importRow = (r) => {
                  style="background:${badge[1]};color:${badge[2]}"
                  aria-label="Choose which canvas this is">${badge[0]}
           ${svg('chev', 10, 2.6)}</button>`}
-  </div>${r.duplicate?'':`<div class="tool-actions">
+  </div>${r.extraOrder?`<div class="tool-actions">
+    <span>Same painting · Kept order ${h(r.savedOrder)}</span>
+    <button class="chip" data-act="undoextra" data-k="${h(r.key)}">Undo match</button>
+  </div>`:r.duplicate?'':`<div class="tool-actions">
     <button class="chip" data-act="linkexisting" data-k="${h(r.key)}">Match existing painting</button>
     ${r.reviewMatch?'<span>Possible match. Select to add a separate copy.</span>':''}</div>`}`;
 };
@@ -4752,6 +4755,7 @@ async function handleClick(e) {
     applyTheme(el.dataset.k);
     render();
   }
+  else if (act === 'undoextra') await undoExtraOrder(S,el.dataset.k,paintImportReview,toast);
   else if (act === 'linkexisting') {
     const kit=S.importPreview.kits.find(k=>k.key===el.dataset.k);
     if (kit && !kit.duplicate) await chooseExisting(S,kit,paintImportReview,h,statusOf,toast);

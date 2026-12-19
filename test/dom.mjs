@@ -14,6 +14,7 @@
  * quietly returning undefined.
  */
 import { readFileSync } from 'node:fs';
+import { decodeHtml } from '../app/core/text.js';
 
 /* ------------------------------------------------------------------ nodes */
 
@@ -200,7 +201,7 @@ function parseInto(root, html) {
     }
     const el = new Node(name);
     for (const a of rawAttrs.matchAll(/([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
-      el.attrs[a[1]] = a[2] ?? a[3] ?? a[4] ?? '';
+      el.attrs[a[1]] = decodeHtml(a[2] ?? a[3] ?? a[4] ?? '');
     }
     el.parent = node;
     node.children.push(el);

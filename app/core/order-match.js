@@ -19,16 +19,33 @@ export function canLink(row, kit) {
     (!row.import_key || row.import_key === kit.key);
 }
 
-function compatible(row, kit) {
-  if (!canLink(row,kit) || row.status === 'wishlist') return false;
+function sameKit(row, kit) {
   if (row.shape && kit.shape && norm(row.shape) !== norm(kit.shape)) return false;
   if (row.dac_handle && kit.handle) return row.dac_handle === kit.handle;
   if (row.artist && kit.artist && norm(row.artist) !== norm(kit.artist)) return false;
   return norm(row.title) === norm(kit.title);
 }
 
-// Claim exact line matches first. Never let one copy absorb two order lines,
-// or guess which order belongs to an undated copy of a repeated purchase.
+// An extra reference is a receipt the painter has explicitly accounted for.
+// It cannot supply purchase details or reserve a copy in the original order.
+export const extraOrders = row => Array.isArray(row.extra_orders)
+  ? row.extra_orders.filter(o=>typeof o?.key==='string' && o.key && typeof o.ref==='string') : [];
+
+function otherOrder(row,kit) {
+  return row.shop===kit.shop && row.status!=='wishlist' && sameKit(row,kit) &&
+    !!ref(row.order_ref) && !!ref(kit.orderRef) && ref(row.order_ref)!==ref(kit.orderRef);
+}
+
+export function canConfirmOtherOrder(row,kit) {
+  return otherOrder(row,kit) && !extraOrders(row).some(o=>ref(o.ref)===ref(kit.orderRef));
+}
+
+function compatible(row,kit) {
+  return canLink(row,kit) && row.status!=='wishlist' && sameKit(row,kit);
+}
+
+// Reserve a copy only for its primary line. The only exception to one-to-one
+// matching is a different order explicitly confirmed by the painter.
 export function reconcile(kits, rows) {
   const used = new Set();
   const matches = new Map();
@@ -40,6 +57,15 @@ export function reconcile(kits, rows) {
   for (const kit of kits) {
     const row = stored.get(kit.key);
     if (row && !used.has(row.id)) take(kit,row);
+  }
+  const extras = new Map();
+  for (const row of rows) for (const order of extraOrders(row)) extras.set(order.key,row);
+  for (const kit of kits) {
+    const extra=matches.has(kit) ? null : extras.get(kit.key);
+    if (extra) matches.set(kit,extra);
+    kit.extraOrder=!!extra;
+    kit.savedOrder=extra?.order_ref;
+    delete kit.reviewMatch;
   }
   const candidates = new Map();
   for (const kit of kits) {
@@ -63,6 +89,7 @@ export function reconcile(kits, rows) {
   }
   for (const kit of kits) {
     const row=matches.get(kit);
+    if (!row && rows.some(r=>otherOrder(r,kit))) kit.reviewMatch=true;
     kit.duplicate=!!row;
     kit.duplicateId=row?.id ?? null;
     kit.loggedTitle=row?.title;
