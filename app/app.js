@@ -3136,8 +3136,8 @@ function paintImportPick(state) {
       <div class="panel pad-in">
         <h3 style="margin:0 0 8px">Read orders from Diamond Art Club</h3>
         <p style="font-size:13px;line-height:1.5;color:var(--ink-mute);margin:0 0 12px">
-          Sign in to DAC to find missing kits and order details. Review the results before adding kits
-          or filling blanks. No spreadsheet download needed.</p>
+          Sign in and check the currency on DAC’s website. When it matches your receipts,
+          tap Read orders at the top. You can review everything before saving.</p>
         <button class="btn primary wide" data-act="dacorders">Scan DAC orders</button>
         <button class="btn ghost wide" style="margin-top:8px" data-act="dacforget">Sign out of DAC in this app</button>
       </div>` : ''}
