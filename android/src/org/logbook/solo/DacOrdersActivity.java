@@ -34,7 +34,7 @@ public class DacOrdersActivity extends Activity {
     private static final String READ_STATUS = "(function(){var r=window.__dazzleOrders;return r?JSON.stringify({done:r.done,waiting:r.waiting,progress:r.progress}):null;})()";
     private WebView web;
     private TextView status;
-    private Button retry;
+    private Button readOrders;
     private String script;
     private int navigation;
     private boolean finished, polling;
@@ -55,7 +55,7 @@ public class DacOrdersActivity extends Activity {
         status.setTextSize(14);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         status.setPadding(pad, pad, pad, pad);
-        status.setText("Sign in to Diamond Art Club. Your orders will be read for review in Dazzle Diary.");
+        status.setText("Sign in to Diamond Art Club and check your currency before reading orders.");
         root.addView(status);
         LinearLayout actions = new LinearLayout(this);
         Button cancel = new Button(this);
@@ -64,17 +64,15 @@ public class DacOrdersActivity extends Activity {
             @Override public void onClick(View v) { onBackPressed(); }
         });
         actions.addView(cancel);
-        retry = new Button(this);
-        retry.setText("Read orders");
-        retry.setEnabled(false);
-        retry.setOnClickListener(new View.OnClickListener() {
+        readOrders = new Button(this);
+        readOrders.setText("Read orders");
+        readOrders.setEnabled(false);
+        readOrders.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (!isDac() || polling) return;
-                web.evaluateJavascript("delete window.__dazzleOrders;", null);
                 startScan();
             }
         });
-        actions.addView(retry);
+        actions.addView(readOrders);
         root.addView(actions);
         web = new WebView(this);
         WebSettings settings = web.getSettings();
@@ -90,10 +88,21 @@ public class DacOrdersActivity extends Activity {
             @Override public void onPageStarted(WebView v, String url, Bitmap icon) {
                 navigation++;
                 polling = false;
-                retry.setEnabled(false);
+                readOrders.setEnabled(false);
+                status.setText("Loading… Wait for the page to finish before reading orders.");
                 main.removeCallbacksAndMessages(null);
             }
-            @Override public void onPageFinished(WebView v, String url) { startScan(); }
+            @Override public void onPageFinished(WebView v, String url) {
+                // A saved login or a currency switch can finish several navigations.
+                // Only the painter knows when the account and currency are ready.
+                if (finished || polling || url == null || !url.equals(v.getUrl())) return;
+                if (!isDac()) {
+                    status.setText("Finish signing in and return to Diamond Art Club.");
+                    return;
+                }
+                status.setText("Sign in, choose your currency on DAC, then tap Read orders.");
+                readOrders.setEnabled(true);
+            }
         });
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
@@ -112,9 +121,10 @@ public class DacOrdersActivity extends Activity {
     private void startScan() {
         if (finished || polling || !isDac()) return;
         polling = true;
-        retry.setEnabled(false);
+        readOrders.setEnabled(false);
         started = SystemClock.uptimeMillis();
-        web.evaluateJavascript(script, null);
+        status.setText("Reading your orders…");
+        web.evaluateJavascript("delete window.__dazzleOrders;\n" + script, null);
         poll(navigation);
     }
 
@@ -133,8 +143,8 @@ public class DacOrdersActivity extends Activity {
                             JSONObject result = new JSONObject(text);
                             if (result.optBoolean("waiting")) {
                                 polling = false;
-                                retry.setEnabled(true);
-                                status.setText("Sign in to DAC to read your orders. If sign-in has finished, tap Read orders.");
+                                readOrders.setEnabled(true);
+                                status.setText("Sign in to DAC, check your currency, then tap Read orders again.");
                                 return;
                             }
                             if (result.optBoolean("done")) { readResult(generation); return; }

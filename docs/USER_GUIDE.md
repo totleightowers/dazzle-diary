@@ -502,7 +502,12 @@ Removing a progress photo gives you an **Undo** action for a few seconds before 
 ## Importing order history
 
 Open **Import orders → Diamond Art Club → Scan DAC orders** in the Android app.
-Sign in on DAC's own page. Dazzle reads your full order history and opens **Review import**:
+Sign in on DAC's own page and choose the currency you paid in. If the site
+shows USD and you paid in pounds, switch to GBP and wait for the page to
+finish loading. Tap **Read orders** at the top when you are ready. Dazzle
+waits for this tap even if DAC remembers your login.
+
+**Review import** shows the currencies DAC reported. Check them against your receipts.
 
 - **New** lets you add selected missing kits.
 - **Logged → Fill in … projects** fills missing order details and specifications.
@@ -514,8 +519,8 @@ or phone sharing controls, so a “sharing unavailable” error on DAC does not 
 this route. It does not change orders or purchased markers on your DAC account.
 Cancel or press Android Back to leave without changing your logbook.
 
-If sign-in finishes without starting the scan, tap **Read orders** at the top of
-the DAC screen. Use **Sign out of DAC in this app** on the import screen to switch
+If you change pages during a scan, tap **Read orders** again once the page
+loads. Use **Sign out of DAC in this app** on the import screen to switch
 accounts. Sign-in is remembered in this app's WebView cookies until you sign out.
 
 You can also choose a DAC CSV or spreadsheet (.xlsx) on **Import orders**. Both

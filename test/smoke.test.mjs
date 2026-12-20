@@ -3105,6 +3105,17 @@ test('the Android source has no lambdas or method references', () => {
   }
 });
 
+test('DAC sign-in and currency navigation wait for a deliberate Read orders tap', () => {
+  const src = readFileSync(new URL('../android/src/org/logbook/solo/DacOrdersActivity.java', import.meta.url), 'utf8');
+  const button = src.slice(src.indexOf('setText("Read orders")'), src.indexOf('web = new WebView'));
+  const navigation = src.slice(src.indexOf('web.setWebViewClient'), src.indexOf('web.loadUrl(ACCOUNT)'));
+  assert.match(button, /onClick[\s\S]*startScan\(\);/);
+  assert.doesNotMatch(navigation, /startScan\(|evaluateJavascript\(/);
+  assert.equal(src.match(/startScan\(\);/g)?.length, 1);
+  assert.match(navigation, /onPageStarted[\s\S]*setEnabled\(false\)/);
+  assert.match(navigation, /onPageFinished[\s\S]*isDac\(\)[\s\S]*setEnabled\(true\)/);
+});
+
 /* Ticking is a toggle. A kit the account owns but DAC has no colour list for
    yet would otherwise be pressed again on every run: off, then back on. */
 test('the DAC screen skips every kit the account already owns, not only the ones with colours', () => {
