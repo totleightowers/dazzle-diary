@@ -466,7 +466,7 @@ function eligibleQueue(ids = [], edit = items => items) {
 }
 
 const removeFromQueue = id => idb.updateMeta('queue', (items = []) => items.filter(x => x.id !== id));
-const emptyStock = {version:1,revision:0,rows:[]};
+const emptyStock = {version:1,revision:0,rows:[],deletedIds:[]};
 const getTags = async () => await idb.get('meta','tags-v1') || [];
 
 async function withPhotos(p) {
@@ -531,6 +531,16 @@ function canSwitchCurrency(row, kit) {
   return !Number(row.shipping) && !Number(row.tax) && (row.order_total == null ||
     (kit.orderTotal != null && kit.orderCurrency === kit.currency &&
       Number(row.order_total) === Number(kit.orderTotal)));
+}
+
+// A scan can repair imported costs only for a confirmed primary order.
+// A title match alone can belong to a different account or physical copy.
+function canReloadDacPrice(row, kit, currency) {
+  return row.shop==='dac' && kit.shop==='dac' && kit.duplicate && !kit.extraOrder &&
+    row.status!=='wishlist' && (row.order_ref || row.import_key) && canLink(row,kit) &&
+    kit.orderRef && kit.key && kit.priceSource==='order' && Number.isFinite(kit.price) &&
+    Number.isFinite(kit.orderTotal) && kit.orderCurrency===currency && kit.currency===currency &&
+    row.price_source!=='you' && !Number(row.shipping) && !Number(row.tax);
 }
 
 /* What an order line can tell a project it already has a record for. Blanks
@@ -948,7 +958,20 @@ export async function localApi(path, opts = {}) {
         throw Object.assign(new Error('That spreadsheet is not an order export this app recognises.'), { status: 400 });
       input = parseDacWorkbook(book);
     }
+    // Use the reported currency unless the painter has checked their
+    // receipts and explicitly corrected the USD label for this scan.
+    const reported = new Map();
+    if (scan) for (const order of input.orders) {
+      if (order.currency) reported.set(order.currency, (reported.get(order.currency) || 0) + 1);
+    }
+    const usdCount = pref !== 'USD' && reported.get('USD');
+    const usePreferred = !!usdCount && q(url,'usdAs') === pref;
+    if (usePreferred) for (const order of input.orders) {
+      if (order.currency === 'USD') order.currency = pref;
+    }
     const preview = buildPreview(catFor(shop), existing, input, s ? s.name : 'Diamond Art Club', known, pref);
+    if (reported.size) preview.reportedCurrencies = [...reported];
+    if (usdCount) preview.usdOrders = {count:usdCount, preferred:pref, usePreferred};
 
     reconcile(preview.kits, rows);
     refreshCounts(preview);
@@ -975,6 +998,8 @@ export async function localApi(path, opts = {}) {
         if (k.currency && k.currency !== purchaseCurrency(have)) {
           k.currencyChange = { from: purchaseCurrency(have), allowed: canSwitchCurrency(have, k) };
         }
+        if (scan && canReloadDacPrice(have,k,pref))
+          k.dacReload={currency:purchaseCurrency(have),total:have.order_total};
       }
     }
     const changes = (preview.kits || []).filter(k => k.priceUpdate);
@@ -1035,7 +1060,8 @@ export async function localApi(path, opts = {}) {
   /* Correcting a price is its own decision, kept apart from the blanks-only
      fill so that saying yes to one is never quietly saying yes to the other. */
   if (p === '/import/prices' && m === 'POST') {
-    const { kits = [], confirmCurrency } = json();
+    const { kits = [], confirmCurrency, reloadCurrency } = json();
+    const preferred = reloadCurrency && ((await idb.get('meta','prefs'))?.currency || 'GBP');
     let updated = 0, kept = 0;
     for (const k of kits) {
       if (!k.priceUpdate) continue;
@@ -1044,7 +1070,13 @@ export async function localApi(path, opts = {}) {
       if (row.price_source === 'you' || row.price == null || Number(row.price) !== k.priceUpdate.from) {
         kept++; continue;
       }
-      if (k.currencyChange || (k.currency && purchaseCurrency(row) !== k.currency)) {
+      if (reloadCurrency) {
+        if (reloadCurrency!==preferred || !canReloadDacPrice(row,k,preferred) ||
+            k.dacReload?.currency!==purchaseCurrency(row) || k.dacReload.total!==row.order_total) {
+          kept++; continue;
+        }
+        row.order_total=k.orderTotal;
+      } else if (k.currencyChange || (k.currency && purchaseCurrency(row) !== k.currency)) {
         if (kits.length !== 1 || !k.key || confirmCurrency !== k.key ||
             k.currencyChange?.from !== purchaseCurrency(row) || !canSwitchCurrency(row, k)) {
           kept++; continue;
@@ -1746,7 +1778,7 @@ export async function localApi(path, opts = {}) {
       return mergeQueue(list, plans, allowed);
     });
     if (Array.isArray(data.spares?.rows))
-      await idb.updateMeta('spares',(s=emptyStock)=>mergeStock(s,data.spares.rows,idMap));
+      await idb.updateMeta('spares',(s=emptyStock)=>mergeStock(s,data.spares.rows,idMap,data.spares.deletedIds));
 
     let sessionsAdded = 0;
     const byProject=new Map();
