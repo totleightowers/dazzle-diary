@@ -529,6 +529,14 @@ as read and are explicitly excluded from importing; refund/payment flags remain
 visible for review. Titles containing encoded apostrophes or quotation marks
 are decoded before matching.
 
+If DAC reports USD for orders you paid in pounds, check the amounts on your
+receipts. Choose **I paid in GBP** only if every USD amount in this scan is
+already in pounds. This corrects the label for this scan without conversion.
+Under **Logged**, review the changes and confirm **Reload DAC prices in GBP**
+to correct matched kit prices, order totals and currencies together.
+The reload skips manual prices, separate shipping or tax, and orders outside
+the scan. It leaves dates, photos and painting progress alone.
+
 **Skipped** separates **Not matched to the catalogue** from **Tools and supplies**.
 Unmatched items may be retired or renamed kits, rather than accessories; the
 initial review highlights their count. Matches to existing logbook titles can
@@ -887,7 +895,7 @@ CSV lists tag names and location. Backups include definitions and assignments. R
 
 Open Spare drills on a project or in Settings. Enter loose drills or bags, or choose unknown quantity. Record actual leftovers yourself after finishing. A source kit is optional for stock. A shortage belongs to one project. Use the code suggestions from its colour list or type a code.
 
-To use stock, fill in the code system, exact code, shape, finish and quantity on both entries. Choose the matching container and the amount to deduct. Both quantities drop together. Edit unknown quantities before consuming them. Resolve separately if you obtained replacements elsewhere. Other kits are possible sources only. Deleting a kit removes its shortages and retains independent stock. Restore adds missing entries by ID and keeps local quantities.
+To use stock, fill in the code system, exact code, shape, finish and quantity on both entries. Choose the matching container and the amount to deduct. Both quantities drop together. Edit unknown quantities before consuming them. Resolve separately if you obtained replacements elsewhere. Other kits are possible sources only. Deleting a kit removes its shortages and retains independent stock. Restore keeps local quantities. Removing an entry or using the last drill records its ID in future backups, so restoring an older file cannot bring it back. A new entry with the same drill code has its own ID. Earlier backups without removal records still work.
 
 ## Your own drill list
 

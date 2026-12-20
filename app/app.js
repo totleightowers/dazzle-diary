@@ -3185,10 +3185,25 @@ function paintImportPick(state) {
   };
 }
 
+// Keep the normal same-currency update available for other purchases.
+// Each change appears in just one place in the review.
+function priceChoices(kits) {
+  const changes = kits.filter(k => k.priceUpdate && !k.priceUpdate.yours && !k.extraOrder);
+  const repair = changes.some(k => k.dacReload && k.currencyChange);
+  const reloads = [], updates = [], currencyChanges = [];
+  for (const k of changes) {
+    if (repair && k.dacReload) reloads.push(k);
+    else if (k.currencyChange) currencyChanges.push(k);
+    else updates.push(k);
+  }
+  return {reloads, updates, currencyChanges};
+}
+
 function paintImportReview() {
   const P = S.importPreview, sum = P.summary;
   const kits = P.kits, tab = S.importTab;
-  const currencyChanges = kits.filter(k => k.currencyChange && !k.priceUpdate.yours);
+  const {reloads, updates, currencyChanges} = priceChoices(kits);
+  const usd = P.usdOrders;
   const visible = tab === 'all' ? kits : tab === 'new' ? kits.filter((k) => !k.duplicate)
                 : tab === 'dupe' ? kits.filter((k) => k.duplicate) : [];
   const defs = [
@@ -3214,6 +3229,17 @@ function paintImportReview() {
     </div>
 
     <div class="scroll pad" style="padding-bottom:20px">
+      ${P.reportedCurrencies && (tab === 'new' || tab === 'dupe') ? `
+        <div class="notice" style="margin-top:12px">${svg('info', 18)}
+          <span>DAC reported ${P.reportedCurrencies.map(([code,n]) =>
+            `${n} order${n===1?'':'s'} in ${h(code)}`).join(', ')}.
+          ${!usd ? '' : usd.usePreferred ? `Using ${h(usd.preferred)} for the USD orders in this review. No amounts were converted.` :
+            `Check the currency on your receipts before saving.
+            <button class="btn wide" style="margin-top:8px" data-act="dacscanunit">I paid in ${h(usd.preferred)}</button>`}</span>
+        </div>` : ''}
+      ${tab === 'new' && reloads.length ? `
+        <button class="btn wide" style="margin-top:12px" data-act="itab" data-k="dupe">Review DAC prices under Logged</button>` : ''}
+
       ${tab === 'new' ? `
         <div class="tiles" style="margin-top:16px">
           <div class="tile"><div class="big tnum">${sum.orders}</div><div class="cap">orders read</div></div>
@@ -3234,6 +3260,18 @@ function paintImportReview() {
         ${P.warnings.map((w) => `<div class="notice warn" style="margin-top:12px">${svg('info', 18)}<span>${h(w)}</span></div>`).join('')}
       ` : ''}
 
+      ${tab === 'dupe' && reloads.length ? `
+        <div class="panel pad-in" style="margin-top:16px">
+          <p>These saved prices differ from this DAC scan. Reloading replaces the kit price, order total and currency for matching orders only. Prices you entered yourself stay as saved.</p>
+          <details class="sect"><summary>Review changes</summary>
+            ${reloads.map(k => `<p>${h(k.loggedTitle)} · ${h(k.orderRef)}${k.qty>1 ? ` · Copy ${k.copy}` : ''}<br>
+              Kit ${h(money(k.priceUpdate.from,k.dacReload.currency))} → ${h(money(k.price,k.currency))}<br>
+              Order ${h(money(k.dacReload.total,k.dacReload.currency))} → ${h(money(k.orderTotal,k.currency))}
+              ${k.flag ? ' · '+h(k.flag.replace(/_/g,' ')) : ''}</p>`).join('')}
+          </details>
+          <button class="btn primary wide" style="margin-top:10px" data-act="dacprices">Reload ${reloads.length} DAC price${reloads.length===1?'':'s'} in ${h(reloads[0].currency)}</button>
+        </div>` : ''}
+
       ${tab === 'dupe' && sum.fillable ? `
         <div class="notice" style="margin-top:16px">${svg('info', 18)}
           <span>These are already in your logbook, so nothing here will be added again.
@@ -3243,13 +3281,13 @@ function paintImportReview() {
           Fill in ${sum.fillable} project${sum.fillable === 1 ? '' : 's'}</button>
       ` : ''}
 
-      ${tab === 'dupe' && (sum.priceChanges || sum.priceYours) ? `
+      ${tab === 'dupe' && (updates.length || sum.priceYours) ? `
         <div class="notice" style="margin-top:16px">${svg('info', 18)}
-          <span>${sum.priceChanges ? 'Only prices in the same currency will be updated. ' : ''}
+          <span>${updates.length ? 'Only prices in the same currency will be updated. ' : ''}
           ${sum.priceYours ? 'Prices you typed yourself stay as saved.' : ''}</span></div>
-        ${sum.priceChanges ? `
+        ${updates.length ? `
         <button class="btn wide" style="margin-top:10px" data-act="importprices">
-          Update ${sum.priceChanges} price${sum.priceChanges === 1 ? '' : 's'}</button>` : ''}
+          Update ${updates.length} price${updates.length === 1 ? '' : 's'}</button>` : ''}
       ` : ''}
 
       ${tab === 'dupe' && currencyChanges.length ? `
@@ -4704,6 +4742,7 @@ async function handleClick(e) {
       const {where,size} = await writeBackup({
         exportedAt:new Date().toISOString(), projects, photos, sessions, progress, covers,
         prefs, legends, drills, challenges, queue:await api('/queue'),
+        // Include the whole inventory, even when only deletedIds remain.
         spares:await api('/spares'), tags:await api('/tags')
       }, say, saveToPhone);
       say(`Saved to ${where} — ${projects.length} projects, ${photos.length} photos, ${
@@ -4841,17 +4880,40 @@ async function handleClick(e) {
     } catch (e) { toast(e.message); el.disabled = false; }
   }
   else if (act === 'importback') { forgetImport(); render(); }
-  else if (act === 'importprices' || act === 'importcurrency') {
+  else if (act === 'dacscanunit') {
+    const preview=S.importPreview, {preferred,count}=preview.usdOrders;
+    if (!confirm(`Use ${preferred} for ${count} order${count===1?'':'s'} labelled USD in this scan? ` +
+      `Only continue if the amounts match your receipts in ${preferred}. This changes the label without converting amounts.`)) return;
+    el.disabled=true;
+    const revised=await api('/import/dac-preview?usdAs='+encodeURIComponent(preferred),
+      {method:'POST',body:preview.scanText});
+    if (S.importPreview!==preview) return;
+    // Currency changes do not affect the identity or catalogue choices of
+    // new kits. Keep any hand-picked variants and selections in the review.
+    const previous=new Map(preview.kits.map(k=>[k.key,k]));
+    for (const kit of revised.kits) {
+      const old=previous.get(kit.key);
+      if (old && !old.duplicate && !kit.duplicate)
+        Object.assign(kit,old,{currency:kit.currency,orderCurrency:kit.orderCurrency});
+    }
+    S.importPreview=revised;
+    S.importSel=new Set(revised.kits.filter(k=>!k.duplicate && S.importSel.has(k.key)).map(k=>k.key));
+    paintImportReview();
+  }
+  else if (act === 'importprices' || act === 'importcurrency' || act === 'dacprices') {
     const confirmCurrency = act === 'importcurrency' ? el.dataset.k : undefined;
-    const kits = S.importPreview.kits.filter(k => k.priceUpdate && !k.priceUpdate.yours &&
-      (confirmCurrency ? k.key === confirmCurrency && k.currencyChange?.allowed : !k.currencyChange));
+    const {reloads, updates, currencyChanges} = priceChoices(S.importPreview.kits);
+    const kits = act === 'dacprices' ? reloads : act === 'importprices' ? updates :
+      currencyChanges.filter(k => k.key === confirmCurrency && k.currencyChange.allowed);
     if (!kits.length) { toast('No prices to update'); return; }
+    const reloadCurrency = act === 'dacprices' ? kits[0].currency : undefined;
+    if (reloadCurrency && !confirm(`Replace the saved prices, order totals and currencies for ${kits.length} matched painting${kits.length===1?'':'s'} with the DAC amounts in ${reloadCurrency}?${kits.some(k=>k.flag)?' Check flagged orders for refunds first.':''} Dates, photos and progress stay as saved.`)) return;
     const first = kits[0];
     if (confirmCurrency && !confirm(`${first.loggedTitle} — replace ${money(first.priceUpdate.from, first.currencyChange.from)} with ${money(first.price, first.currency)}?`)) return;
     el.disabled = true;
     try {
       const r = await api('/import/prices', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kits, confirmCurrency }) });
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kits, confirmCurrency, reloadCurrency }) });
       toast(r.updated ? `${r.updated} price${r.updated === 1 ? '' : 's'} updated`
                       : 'Nothing needed changing');
       forgetImport();
@@ -5171,6 +5233,7 @@ window.__dacOrdersDone = async (text) => {
     if (result?.error) throw new Error(String(result.error).slice(0, 300));
     const preview = await api('/import/dac-preview', { method: 'POST',
       headers: { 'Content-Type': 'application/json' }, body: text });
+    if (preview.usdOrders) preview.scanText=text;
     S.importShop = 'dac';
     S.importPreview = preview;
     S.importSel = new Set(preview.kits.filter(k => !k.duplicate && !k.reviewMatch).map(k => k.key));
