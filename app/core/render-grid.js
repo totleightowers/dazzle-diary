@@ -158,13 +158,13 @@ function changed(rgba, shades, i, j) {
 // tool size can reuse the two run-length histograms without reading the image.
 export function placementStats(section, size=3) {
   if (!Number.isInteger(size) || size<2) throw new Error('Choose a multiplacer size of at least two.');
-  const {drills,confetti,blocking}=section;
+  const {drills,confetti,blocking,colours}=section;
   function covered(runs) {
     let total=0;
     for (const [length,count] of runs) total+=(length-length%size)*count;
     return total;
   }
-  return {drills,confetti,blocking,horizontal:covered(section.horizontal),vertical:covered(section.vertical)};
+  return {drills,confetti,blocking,colours,horizontal:covered(section.horizontal),vertical:covered(section.vertical)};
 }
 
 function workMap(rgba, shades, region, cols, count) {
@@ -173,6 +173,24 @@ function workMap(rgba, shades, region, cols, count) {
   const n=region.length;
   const labels=new Int32Array(n), queue=new Int32Array(n);
   const same=(i,j)=>!changed(rgba,shades,i,j);
+  // Use the same shade IDs across cuts. Without a saved palette, match
+  // against fixed samples so small steps in a gradient cannot chain together.
+  const seen=sections.map(()=>new Set()), all=new Set();
+  const samples=[];
+  function visualShade(i) {
+    for (const sample of samples) if (same(i,sample)) return sample;
+    samples.push(i);
+    return i;
+  }
+  for (let i=0; i<n; i++) {
+    if (region[i]<0) continue;
+    const shade=shades ? shades[i] : visualShade(i);
+    seen[region[i]].add(shade);
+    all.add(shade);
+  }
+  sections.forEach((section,i)=>{section.colours=seen[i].size;});
+  total.colours=all.size;
+
   // Flood from a fixed sample as well as checking the immediate neighbour.
   // This prevents a slow gradient joining two very different colours.
   for (let start=0; start<n; start++) {

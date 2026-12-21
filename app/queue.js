@@ -1,7 +1,7 @@
 import {api} from './api.js';
 import {available} from './core/queue.js';
 
-export async function showQueue(root,bar,{h,thumb,svg},refresh,toast) {
+export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText},refresh,toast) {
   const [list,projects]=await Promise.all([api('/queue'),api('/projects')]);
   const queued=new Set(list.map(item=>item.id));
   const choices=projects.filter(p=>available(p) && !queued.has(p.id))
@@ -24,7 +24,9 @@ export async function showQueue(root,bar,{h,thumb,svg},refresh,toast) {
         return `<div class="panel queue-row" data-place="${i}" draggable="true">
           <button class="queue-open" data-go="#/p/${p.id}">
             <span class="tnum">${i+1}</span>${thumb(p)}
-            <span><strong>${h(p.title)}</strong>${p.artist?`<small>${h(p.artist)}</small>`:''}</span>
+            <span><strong>${h(p.title)}</strong>${p.artist?`<small>${h(p.artist)}</small>`:''}
+              <small class="queue-facts tnum">${drillFacts(p)}${p.width_in && p.height_in ? `<span>${h(sizeText(p))}</span>` : ''}</small>
+            </span>
           </button>
           <div class="queue-actions">
             ${step(-1,`Move ${p.title} up`,'chev',i===0)}

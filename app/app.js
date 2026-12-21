@@ -483,6 +483,9 @@ const thumb = (p, cls = '') => {
     src ? `<img src="${h(src)}" alt="" loading="lazy">` : ''}</div>`;
 };
 
+const drillFacts = (p) => `${p.drills ? `<span>${p.drills_estimated ? '≈' : ''}${num(p.drills)} drills</span>` : ''}${
+  p.colors ? `<span>${num(p.colors)} colours</span>` : ''}`;
+
 const card = (p) => `
   <button class="card" data-go="#/p/${p.id}" data-id="${p.id}" data-status="${p.status}"${
     p.shop ? ` data-shop="${h(p.shop)}"` : ''}>
@@ -500,10 +503,7 @@ const card = (p) => `
         <span class="tag tnum">${h(sizeText(p))}</span>
         ${p.shape ? `<span class="tag">${h(p.shape)}</span>` : ''}
       </div>
-      <div class="facts tnum">
-        ${p.drills ? `<span>${p.drills_estimated ? '≈' : ''}${num(p.drills)} drills</span>` : ''}
-        ${p.colors ? `<span>${num(p.colors)} colours</span>` : ''}
-      </div>
+      <div class="facts tnum">${drillFacts(p)}</div>
       ${p.status === 'started' ? `<div class="bar"><i style="width:${p.progress || 0}%"></i></div>` : ''}
     </div>
   </button>`;
@@ -1394,7 +1394,7 @@ function paintChallenges() {
    repaint the screen without losing what has been put together. */
 route(/^#\/queue$/, async ()=>showQueue($out,
   helpBar('Painting queue','#/', 'Choose a “Received, not started” painting. Use the arrows to reorder or × to remove it. Tap the painting to track your work. Starting it takes it out of the queue.'),
-  {h,thumb,svg},render,toast));
+  {h,thumb,svg,drillFacts,sizeText},render,toast));
 
 route(/^#\/catalogue-export$/, async ()=>{
   [S.projects,S.tags]=await Promise.all([api('/projects'),api('/tags')]);
