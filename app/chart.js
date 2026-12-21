@@ -37,7 +37,7 @@ const metrics=[
 ];
 
 function showMap(out,image,{cols,rows},map,layout) {
-  const method=`${map.missingSwatches?'Partial palette':'Kit palette'} · Matched ${map.work.matched} of ${map.paletteSize} shades`+
+  const method=`${map.missingSwatches?'Partial palette':'Kit palette'}${map.fitted?' + quantities':''} · Matched ${map.work.matched} of ${map.paletteSize} shades`+
     (map.missingSwatches?` · ${map.missingSwatches} missing swatch${map.missingSwatches===1?'':'es'}`:'');
   const tracks=spans=>spans.map(n=>`minmax(0,${n}fr)`).join(' ');
   const coord=i=>`Row ${1+Math.floor(i/map.cols)}, column ${1+i%map.cols}`;
