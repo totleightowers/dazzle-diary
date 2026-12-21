@@ -1153,9 +1153,30 @@ select.fld {
 .tool-actions > label { display:inline-flex; align-items:center; gap:6px; min-height:40px; }
 .panel > summary { padding-block: 6px; cursor:pointer; }
 .tool-actions input[type="checkbox"] { accent-color:var(--accent); width:18px; height:18px; }
+#page-help {color:var(--ink-mid);font-size:15px;line-height:1.45}
+.queue-add,.queue-row,.queue-open,.queue-actions {display:flex;align-items:center}
+.queue-add {gap:10px}
+.queue-add select {flex:1;min-width:0;text-overflow:ellipsis}
+.queue-add .btn {flex:none;padding-inline:12px}
+#queue-rows {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.queue-row {padding:8px;flex-wrap:wrap}
+.queue-open {flex:1 1 190px;min-width:0;gap:10px;text-align:left;overflow-wrap:anywhere}
+.queue-open .tnum {min-width:2ch;text-align:center;color:var(--ink-mid)}
+.queue-open .thumb {width:52px;height:60px}
+.queue-open img {pointer-events:none}
+.queue-open small {display:block;color:var(--ink-mid);margin-top:3px}
+.queue-actions {margin-left:auto}
+.queue-actions button:disabled {opacity:.3}
+.queue-actions [data-step="-1"] svg {transform:rotate(-90deg)}
+.queue-actions [data-step="1"] svg {transform:rotate(90deg)}
+.queue-actions [data-step="0"] {color:var(--ink-mid)}
 .size-board {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow-wrap:anywhere}
-.size-board svg {display:block;width:100%;aspect-ratio:1;margin:10px 0}
-.size-board .panel {padding:10px}
+.size-stage {position:relative;aspect-ratio:1;margin:0 0 10px}
+.size-canvas {position:absolute;left:0;bottom:0;overflow:hidden;background:var(--st-started)}
+.size-canvas::after {content:"";position:absolute;inset:0;border:2px solid var(--st-started-dot)}
+.size-canvas.rotated {transform-origin:bottom left;transform:rotate(90deg) translateX(-100%)}
+.size-canvas img {display:block;width:100%;height:100%;object-fit:cover;opacity:.8;filter:blur(.6px)}
+.size-board .panel {padding:10px;scroll-margin-block:12px}
 .size-board .chip {margin:4px 0;max-width:100%}
 
 #chart-result { min-width:0; }

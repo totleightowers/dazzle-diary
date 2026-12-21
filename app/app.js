@@ -167,6 +167,7 @@ const ICON = {
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
   filter: '<path d="M4 6.5h6M14 6.5h6M4 17.5h10M18 17.5h2M4 12h2M10 12h10"/>'
          + '<circle cx="12" cy="6.5" r="2.2"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="17.5" r="2.2"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.7 2.7 0 1 1 4.2 2.25Q12 12.2 12 13.5M12 17v.1"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   link: '<path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7"/>',
   gem: '<path d="M6 3h12l4 6-10 12L2 9l4-6z"/><path d="M2 9h20M9 3l-3 6 6 12M15 3l3 6-6 12"/>'
@@ -518,6 +519,11 @@ const topbar = (title, { back = null, backAct = null, right = '', sub = false } 
   </div>`;
 
 /* ------------------------------------------------------------------ router */
+const helpBar = (title, back, help) => topbar(title, { back, sub:true,
+  right: `<button class="iconbtn flush-r" data-act="pagehelp" aria-label="${h(title)} help"
+    aria-expanded="false" aria-controls="page-help">${svg('help', 23)}</button>`
+}) + `<div id="page-help" hidden>${h(help)}</div>`;
+
 const routes = [];
 const route = (re, fn) => routes.push([re, fn]);
 
@@ -1386,7 +1392,9 @@ function paintChallenges() {
    Built by tapping, like the filters — typing a formula on a phone is nobody's
    idea of fun. The draft lives here rather than in the page, so every tap can
    repaint the screen without losing what has been put together. */
-route(/^#\/queue$/, async ()=>showQueue($out,topbar('Painting queue',{back:'#/',sub:true}),h,today(),render,toast));
+route(/^#\/queue$/, async ()=>showQueue($out,
+  helpBar('Painting queue','#/', 'Choose a “Received, not started” painting. Use the arrows to reorder or × to remove it. Tap the painting to track your work. Starting it takes it out of the queue.'),
+  {h,thumb,svg},render,toast));
 
 route(/^#\/catalogue-export$/, async ()=>{
   [S.projects,S.tags]=await Promise.all([api('/projects'),api('/tags')]);
@@ -2029,7 +2037,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
           ${estimate.reason ? `<p>${h(estimate.reason)}</p>` : ''}
           ${estimate.rate ? `<p>${h(estimate.source)} · ${estimate.days} timed days · ${num(estimate.minutes)} min ·
             ${num(Math.round(estimate.rate))} drills/hour${estimate.sampleEstimated ? ' (includes estimates)' : ''}</p>
-            <label class="tool-fields">Hours per week · also updates Queue<input id="weekly" type="number" min="0.1" max="168" step="any" inputmode="decimal"></label>
+            <label class="tool-fields">Hours per week<input id="weekly" type="number" min="0.1" max="168" step="any" inputmode="decimal"></label>
             <p id="scenario" aria-live="polite">Enter a weekly budget for a possible finish date.</p>` : ''}
         </details>` : ''}
         <div class="panel pad-in">${spec.map(([k, v]) =>
@@ -3476,7 +3484,8 @@ function paintChooserList(items, fromSearch) {
 }
 
 route(/^#\/compare(?:\/(\d+))?$/, async id=>comparePage($out,
-  topbar('Compare sizes',{back:id?'#/p/'+id:'#/browse',sub:true}),h,Number(id)));
+  helpBar('Compare sizes',id?'#/p/'+id:'#/browse', 'Compare up to four canvases at the same scale. Reported sizes can include margins. Rotate turns the preview only.'),
+  h,Number(id),sized));
 
 /* ============================================================ #/browse */
 route(/^#\/browse$/, async () => {
@@ -4552,7 +4561,12 @@ async function handleClick(e) {
 
   if (await challengeTap(act, el)) return;
 
-  if (act === 'filter') { S.filter = el.dataset.k; repaintLogbook(); }
+  if (act === 'pagehelp') {
+    const help = document.getElementById('page-help');
+    help.hidden = !help.hidden;
+    el.setAttribute('aria-expanded', String(!help.hidden));
+  }
+  else if (act === 'filter') { S.filter = el.dataset.k; repaintLogbook(); }
   else if (act === 'lbfilters') { S.lb.open = !S.lb.open; paintLogbook(); }
   else if (act === 'sumyear') {
     SUMMARY.year = el.dataset.k || null;

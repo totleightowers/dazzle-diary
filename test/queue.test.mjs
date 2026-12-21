@@ -51,7 +51,7 @@ for (const width of [320,1028]) {
     await m.go('#/');
     assert.equal(m.all('[data-go="#/queue"]').length,1);
     await m.tap('[data-go="#/queue"]');
-    assert.ok(await m.until(()=>m.find('#queue-week')));
+    assert.ok(await m.until(()=>m.find('#queue-rows')));
     assert.equal(m.all('[data-place]').length,2);
     await m.go(path);
     await m.tap('#queue-membership');
@@ -108,15 +108,18 @@ test('queue reads and restores remove legacy sales and gifts, including existing
   assert.doesNotMatch(m.find('#queue-rows').textContent,/Gift|Sale/);
 });
 
-test('Start now, a first session and a new hold all remove the queued painting',async()=>{
+test('starting from the painting page, a first session and a new hold all remove the queued painting',async()=>{
   const m=await mount();
   const a=await m.seed({title:'Queue start',status:'received'});
   const b=await m.seed({title:'Manual time',status:'received'});
   const c=await m.seed({title:'Pause',status:'received'});
   await m.api('/queue',{method:'PUT',body:{items:[a,b,c]}});
   await m.go('#/queue');
-  await m.tap('[data-start-kit]');
-  assert.ok(await m.until(()=>m.all('[data-place]').length===2));
+  await m.tap('.queue-open');
+  assert.equal(location.hash,'#/p/'+a.id);
+  assert.equal((await m.api('/projects/'+a.id)).status,'received');
+  await m.tap('[data-act="starttimer"]');
+  await m.api('/timer',{method:'DELETE'});
   assert.equal((await m.api('/projects/'+a.id)).status,'started');
   assert.deepEqual((await db.get('meta','queue')).map(x=>x.id),[b.id,c.id]);
   await m.api('/projects/'+b.id+'/sessions',{method:'POST',body:{minutes:10,on:'2026-01-01'}});
@@ -148,4 +151,35 @@ test('restoring a plan from before starting or leaving the stash cannot rewind a
     assert.equal((await m.api('/projects/'+p.id)).status,p.status);
     assert.ok(!queue.some(x=>x.id===p.id));
   }
+});
+
+test('queue shows a shortlist, hides help and preserves old plans when reordered',async()=>{
+  const m=await mount({width:320});
+  const a=await m.seed({title:'Stella',artist:'Geneva Bowers',cover:'stella.jpg',status:'received'});
+  const b=await m.seed({title:'Frost & Flurry',status:'received'});
+  const plan={id:a.id,earliest:'2027-01-01',deadline:'2027-03-15'};
+  await m.api('/queue',{method:'PUT',body:{items:[plan]}});
+  await m.go('#/queue');
+  assert.equal(m.find('.queue-open img').getAttribute('src'),'/covers/stella.jpg');
+  assert.match(m.find('.queue-open').textContent,/Geneva Bowers/);
+  for (const selector of ['#queue-week','#queue-start','[data-plan]','[data-start-kit]']) assert.equal(m.find(selector),null);
+  assert.doesNotMatch(m.text(),/Finish date unknown|Earliest start|Finish by/);
+  assert.ok(m.find('#page-help').hidden);
+  const help=await m.tap('[data-act="pagehelp"]');
+  assert.equal(help.getAttribute('aria-expanded'),'true');
+  assert.equal(m.find('#page-help').hidden,false);
+  await m.tap('[data-act="pagehelp"]');
+  assert.ok(m.find('#page-help').hidden);
+  const picker=m.find('#queue-kit');
+  assert.ok(m.find('#queue-add').disabled);
+  picker.value=String(b.id);
+  picker.onchange();
+  await m.tap('#queue-add');
+  assert.ok(await m.until(()=>m.all('[data-place]').length===2));
+  await m.tap('[data-step="1"]');
+  assert.ok(await m.until(()=>m.find('.queue-open').dataset.go==='#/p/'+b.id));
+  await m.tap('[data-step="0"]');
+  assert.ok(await m.until(()=>m.all('[data-place]').length===1));
+  assert.deepEqual(await m.api('/queue'),[plan]);
+  assert.equal((await m.api('/projects/'+b.id)).status,'received');
 });
