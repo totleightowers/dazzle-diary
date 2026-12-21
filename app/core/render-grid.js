@@ -125,31 +125,90 @@ export function kitPalette(colours) {
   return shades.size<2 ? null : [...shades].sort((a,b)=>a-b);
 }
 
-function nearestShade(rgba, offset, palette) {
+function nearestIndex(rgba, offset, palette, bias) {
   const r=rgba[offset], g=rgba[offset+1], b=rgba[offset+2];
-  let best=Infinity, shade;
+  let best=Infinity, index=0;
   for (let i=0; i<palette.length; i++) {
     const c=palette[i];
     const distance=(r-(c>>16))**2 + (g-((c>>8)&255))**2 + (b-(c&255))**2;
-    if (distance<best) {
-      best=distance;
-      shade=c;
-      if (!distance) break;
+    if (!distance) return i;
+    const cost=distance+(bias ? bias[i] : 0);
+    if (cost<best) {
+      best=cost;
+      index=i;
     }
   }
-  return shade;
+  return index;
+}
+
+// A render can lighten a dark swatch or shift two shades towards each
+// other. Use the kit's quantities as a bounded preference, never a quota.
+// Learn on a small sample of the full render before masking individual cuts.
+function fitShades(rgba, palette, colours) {
+  const n=rgba.length/4, counts=new Float64Array(palette.length);
+  let total=0;
+  for (const c of colours) {
+    if (!Number.isSafeInteger(c?.count) || c.count<0) return null;
+    const colour=rgb(c.hex);
+    if (!colour) continue;
+    const [r,g,b]=colour;
+    const i=palette.indexOf((r<<16)|(g<<8)|b);
+    if (i<0) return null;
+    counts[i]+=c.count;
+    total+=c.count;
+  }
+  // Some designs include unpainted areas. Their quantities cannot be
+  // compared to the full rectangular grid. Allow for DAC's rounding.
+  if (!total || Math.abs(total-n)>n*.05) return null;
+  const m=Math.min(n,4096);
+  // Vary the point inside each equal-sized interval deterministically.
+  // A fixed stride can repeatedly sample the same columns of a striped kit.
+  const offsets=new Uint32Array(m);
+  for (let j=0;j<m;j++) {
+    const fraction=(.5+j*.61803398875)%1;
+    offsets[j]=4*Math.floor((j+fraction)*n/m);
+    if (rgba[offsets[j]+3]!==255) return null;
+  }
+  const bias=new Float64Array(palette.length), seen=new Uint32Array(palette.length);
+  let best=null, bestError=Infinity;
+  for (let pass=0;pass<=10;pass++) {
+    seen.fill(0);
+    for (let j=0;j<m;j++) {
+      seen[nearestIndex(rgba,offsets[j],palette,bias)]++;
+    }
+    let error=0;
+    for (let i=0;i<palette.length;i++) error+=Math.abs(seen[i]/m-counts[i]/total);
+    if (error<bestError) {
+      best=pass ? bias.slice() : null;
+      bestError=error;
+    }
+    if (error<.1 || pass===10) break;
+    // Raise the cost of overrepresented shades, damp each successive
+    // correction and keep rare shades finite even if never sampled.
+    const rate=240/(1+.3*pass);
+    for (let i=0;i<palette.length;i++) {
+      const shift=rate*Math.log((seen[i]+.5)/(m*counts[i]/total+.5));
+      bias[i]=Math.max(-1600,Math.min(1600,bias[i]+shift));
+    }
+  }
+  return best;
 }
 
 // Sparkle or compression can move nearly identical samples either side of
 // the midpoint between two shades. For subtle changes, require the samples
 // to span at least half the gap in the direction of the matched colours.
-function changed(rgba, shades, i, j) {
+function changed(rgba, shades, i, j, fitted) {
   if (shades && shades[i]===shades[j]) return false;
   const x=4*i, y=4*j;
   const dr=rgba[x]-rgba[y], dg=rgba[x+1]-rgba[y+1], db=rgba[x+2]-rgba[y+2];
-  if (Math.max(Math.abs(dr),Math.abs(dg),Math.abs(db))>=28) return true;
+  const delta=Math.max(Math.abs(dr),Math.abs(dg),Math.abs(db));
+  if (delta>=(fitted?23:28)) return true;
   if (!shades) return false;
   const a=shades[i], b=shades[j];
+  // A shifted boundary can split a uniform patch under small highlights.
+  // Preserve close, exact swatches even below the render noise threshold.
+  if (fitted && delta<13) return a===((rgba[x]<<16)|(rgba[x+1]<<8)|rgba[x+2]) &&
+    b===((rgba[y]<<16)|(rgba[y+1]<<8)|rgba[y+2]);
   const r=(a>>16)-(b>>16), g=((a>>8)&255)-((b>>8)&255), blue=(a&255)-(b&255);
   return 2*(dr*r+dg*g+db*blue) >= r*r+g*g+blue*blue;
 }
@@ -179,12 +238,12 @@ function kitColourCount(project,colours) {
   return Number.isSafeInteger(listed) && listed>0 ? listed : codes.size;
 }
 
-function workMap(rgba, shades, region, cols, count, kitCount) {
+function workMap(rgba, shades, region, cols, count, kitCount, fitted) {
   const empty=()=>({drills:0,confetti:0,blocking:0,horizontal:new Map(),vertical:new Map()});
   const sections=Array.from({length:count},empty), total=empty();
   const n=region.length;
   const labels=new Int32Array(n), queue=new Int32Array(n);
-  const same=(i,j)=>!changed(rgba,shades,i,j);
+  const same=(i,j)=>!changed(rgba,shades,i,j,fitted);
   const seen=sections.map(()=>new Set()), all=new Set();
   if (shades) for (let i=0; i<n; i++) {
     if (region[i]<0) continue;
@@ -267,6 +326,7 @@ export function confettiMap(rgba, cols, rows, grid, colours, project={}) {
   const kitCount=kitColourCount(project,list);
   const palette=kitPalette(list);
   const missingSwatches=Math.max(kitCount,list.length)-list.filter(c=>rgb(c?.hex)).length;
+  const bias=palette && fitShades(rgba,palette,list);
   const shades=palette ? new Uint32Array(cols*rows) : null;
   const shape=grid ? geometry(grid) : {cols:Math.min(8,cols),rows:Math.min(8,rows)};
   const sections=Array.from({length:shape.cols*shape.rows},()=>({pairs:0,changes:0}));
@@ -276,7 +336,7 @@ export function confettiMap(rgba, cols, rows, grid, colours, project={}) {
   function compare(i,j) {
     const a=region[i], b=region[j];
     if (a<0 || b<0) return;
-    const diff = Number(changed(rgba,shades,i,j));
+    const diff = Number(changed(rgba,shades,i,j,!!bias));
     pairs++;
     changes+=diff;
     if (a===b) {
@@ -289,12 +349,12 @@ export function confettiMap(rgba, cols, rows, grid, colours, project={}) {
     for (let x=0;x<cols;x++,i++) {
       const index=row*shape.cols+bucket(x,cols,shape.cols,grid?.width,grid?.stepX);
       region[i]=grid?.cells[index]===null || rgba[4*i+3]<255 ? -1 : index;
-      if (shades && region[i]>=0) shades[i]=nearestShade(rgba,4*i,palette);
+      if (shades && region[i]>=0) shades[i]=palette[nearestIndex(rgba,4*i,palette,bias)];
       if (x) compare(i,i-1);
       if (y) compare(i,i-cols);
     }
   }
-  const work=workMap(rgba,shades,region,cols,sections.length,kitCount);
-  return {pairs,changes,sections,work,kitCount,missingSwatches,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,
+  const work=workMap(rgba,shades,region,cols,sections.length,kitCount,!!bias);
+  return {pairs,changes,sections,work,kitCount,missingSwatches,fitted:!!bias,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,
     widths:shape.widths || Array(shape.cols).fill(1), heights:shape.heights || Array(shape.rows).fill(1)};
 }

@@ -250,3 +250,46 @@ test('an unavailable swatch preserves the kit count and known swatches help iden
   assert.deepEqual(result.work.sections.map(s=>s.colours),[2,1]);
   assert.equal(result.changes,confettiMap(pixels,6,1,grid,list.slice(0,2)).changes);
 });
+
+test('recorded quantities recover isolated drills when a render shifts the background towards their swatch',()=>{
+  const grid=makeGrid(10,10,10,10);
+  const spots=new Set([44,55,77]);
+  const picture=image(10,10,(x,y)=>spots.has(10*y+x)?69:33);
+  const codes=[{code:'A',hex:'000000',count:97},{code:'B',hex:'3c0000',count:3}];
+  const run=list=>confettiMap(picture,10,10,grid,list);
+  const fitted=run(codes);
+  assert.equal(fitted.fitted,true);
+  assert.equal(fitted.work.total.confetti,3);
+  assert.equal(fitted.work.total.blocking,97);
+  assert.equal(fitted.changes,12);
+  assert.deepEqual(run(codes.slice().reverse()),fitted);
+  for (const count of [null,undefined,20,70,-1]) {
+    const map=run([{...codes[0],count},codes[1]]);
+    assert.equal(map.fitted,false);
+    assert.equal(map.work.total.confetti,0);
+  }
+  picture[3]=0;
+  assert.equal(run(codes).fitted,false);
+});
+
+test('quantity adjustment keeps exact shades and does not create drills to fill a quota',()=>{
+  const grid=makeGrid(10,10,5,10);
+  const codes=[{code:'A',hex:'000000',count:50},{code:'B',hex:'3c0000',count:50}];
+  const picture=image(10,10,(x,y)=>x===0&&y===0?60:0);
+  const map=confettiMap(picture,10,10,grid,codes);
+  assert.equal(map.fitted,false);
+  assert.equal(map.work.total.confetti,1);
+  assert.equal(map.work.total.blocking,99);
+  assert.equal(map.work.matched,2);
+  const flat=confettiMap(image(10,10,()=>33),10,10,grid,codes);
+  assert.equal(flat.work.matched,1);
+  assert.equal(flat.work.total.confetti,0);
+});
+
+test('a regular stripe pattern does not alias with the quantity sample',()=>{
+  const codes=[{code:'A',hex:'000000',count:4096},{code:'B',hex:'ffffff',count:4096}];
+  const map=confettiMap(image(128,64,x=>x%2?235:15),128,64,makeGrid(128,64,128,64),codes);
+  assert.equal(map.fitted,false);
+  assert.equal(map.work.total.confetti,0);
+  assert.equal(placementStats(map.work.total,4).vertical,8192);
+});

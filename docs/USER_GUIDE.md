@@ -940,6 +940,8 @@ Confetti preview requires at least two distinct saved swatches. The app skips ki
 
 **Kit palette** shows how many distinct saved shades the picture matched. **Partial palette** means some swatches are missing. The preview matches drills to the closest available swatch, so a missing colour may look like another shade. Identical swatches count once in the picture even if the finishes differ. A high match count means most shades appeared somewhere in the render. Individual placements can still be wrong.
 
+**+ quantities** means the preview used the saved amounts of each colour to refine the matches. A shop picture can make two shades look alike. When one shade appears far more often than expected, the preview checks whether some drills fit another shade almost as well. It keeps exact swatch matches. If the quantities are missing or don’t fit the detected grid, the preview uses swatches alone.
+
 Choose your multiplacer size from 2 to 15 drills. The preview starts at 3. Tap a measure to see its percentage or colour count over the render. Tap a cut for its row, column and all five estimates. Use **Whole kit** to return to the overall figures. **Show grid** toggles the overlay. **Enlarge** helps you see and select small cuts. Drag the enlarged picture to move around.
 
 - **Confetti** counts drills in groups of one to three of the same apparent colour, connected along their sides.
