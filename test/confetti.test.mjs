@@ -52,3 +52,69 @@ test('confetti preview requires a full-size local shop original, including direc
   await m.go('#/p/'+p.id);
   assert.ok(m.find('[data-go="#/chart/'+p.id+'"]'));
 });
+
+test('confetti help follows the selected measure and Back closes only help',async t=>{
+  const m=await mount({width:320});
+  const p=await m.seed({title:'Sample & test',status:'received',cover:'sample-full3.jpg'});
+  m.files.set('covers/sample-full3.jpg','original');
+  const codes=[{code:'310',hex:'000000'},{code:'B5200',hex:'FFFFFF'}];
+  await db.put('projects',{...await db.get('projects',p.id),local_legend:{confirmed:true,codes}});
+
+  // Supply a 24 × 20 checkerboard through the image and canvas APIs missing from the test DOM.
+  const get=m.document.getElementById, create=m.document.createElement;
+  t.mock.method(m.document,'getElementById',id=>{
+    const el=get(id);
+    if (id==='render-preview') Object.assign(el,{isConnected:true,naturalWidth:216,naturalHeight:180,decode:async()=>{}});
+    if (id==='chart-result') {
+      el.before=()=>{};
+      const find=el.querySelector.bind(el);
+      el.querySelector=selector=>{
+        const node=find(selector);
+        if (selector==='#placer') node.value='3';
+        if (selector==='.confetti-render') node.prepend=node.appendChild;
+        if (selector==='.confetti-map') {
+          node.children=node.querySelectorAll('button');
+          for (const button of node.children) button.firstElementChild=button.firstChild;
+        }
+        return node;
+      };
+    }
+    return el;
+  });
+  t.mock.method(m.document,'createElement',tag=>tag!=='canvas'?create(tag):{
+    getContext:()=>({drawImage(){},getImageData(x,y,w,h){
+      const data=new Uint8ClampedArray(w*h*4);
+      for (let i=0;i<w*h;i++) {
+        data[4*i]=(Math.floor(i%w/9)+Math.floor(i/w/9))%2*255;
+        data[4*i+3]=255;
+      }
+      return {data};
+    }})
+  });
+  await m.go('#/chart/'+p.id);
+  const button=m.find('#chart-help-button'), dialog=m.find('#chart-help');
+  assert.equal(button.hidden,false);
+  dialog.showModal=()=>{dialog.open=true;};
+  dialog.close=()=>{dialog.open=false;};
+  assert.equal(m.find('#metric-help'),null);
+  assert.doesNotMatch(m.find('#chart-result').textContent,/Reading the map|Diagonals/);
+  m.find('.confetti-map button').click();
+  m.all('.confetti-metrics button')[2].click();
+  button.click();
+  assert.equal(dialog.open,true);
+  assert.equal(m.find('#chart-meaning').textContent,'Horizontal');
+  assert.match(m.find('#chart-definition').textContent,/across rows/);
+  assert.match(dialog.textContent,/24 × 20 drill grid/);
+  assert.equal(m.find('[data-placing]').hidden,false);
+  history.back();
+  assert.equal(dialog.open,false);
+  assert.equal(m.document.activeElement,button);
+  assert.equal(m.find('.confetti-map button').getAttribute('aria-pressed'),'true');
+  m.all('.confetti-metrics button')[4].click();
+  button.click();
+  assert.equal(m.find('[data-placing]').hidden,true);
+  assert.match(m.find('#chart-definition').textContent,/saved colour count/);
+  dialog.querySelector('button').click();
+  assert.equal(button.getAttribute('aria-expanded'),'false');
+  assert.equal(location.hash,'#/chart/'+p.id);
+});

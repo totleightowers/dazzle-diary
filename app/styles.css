@@ -1181,6 +1181,22 @@ select.fld {
 .size-board .panel {padding:10px;scroll-margin-block:12px}
 .size-board .chip {margin:4px 0;max-width:100%}
 
+#chart-help-button[hidden] { display:none; }
+#chart-help {
+  width:min(420px,calc(100% - 32px)); max-height:min(72dvh,520px); padding:0; overflow:auto;
+  border-radius:18px; color:var(--ink); background:var(--surface); border:1px solid var(--line);
+  box-shadow:0 8px 40px #0004; overflow-wrap:anywhere;
+}
+#chart-help::backdrop { background:#0008; }
+#chart-help header {
+  display:flex; align-items:center; justify-content:space-between; position:sticky; top:0;
+  padding:6px 12px 6px 20px; background:var(--surface); border-bottom:1px solid var(--line);
+}
+#chart-help h2 { font-size:21px; }
+#chart-help .iconbtn { font-size:24px; }
+#chart-help section { padding:16px 20px 4px; }
+#chart-help p { color:var(--ink-mid); margin:4px 0 16px; }
+#chart-help summary { cursor:pointer; font-weight:700; padding:12px 0; }
 #chart-result { min-width:0; }
 .scroll > #render-preview { width:100%; height:160px; object-fit:contain; flex:none; }
 .confetti-tools { display:flex; gap:6px; margin:8px 0; }
@@ -1205,7 +1221,8 @@ select.fld {
 .confetti-metrics [aria-pressed="true"] { border-color:var(--accent); background:var(--chip-bg); }
 .confetti-map [aria-pressed="true"] { box-shadow:inset 0 0 0 2px #111, inset 0 0 0 4px white; }
 #chart-result h3 { font-size:16px; margin-block:12px; }
-#chart-result p { margin-block:12px; }
+#chart-result p { margin-block:12px; color:var(--ink-mid); }
+#chart-result .chart-method { margin-top:0; font-size:14px; }
 .confetti-map button { display:grid; place-items:center; padding:0; min-width:0; min-height:0;
   overflow:hidden; container-type:size; background:#20102618; box-shadow:inset 0 0 0 1px #ffffff91; }
 .confetti-map button:disabled { background:#18151cc0; color:white; }

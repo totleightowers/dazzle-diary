@@ -1867,7 +1867,10 @@ route(/^#\/tags(?:\/(\d+))?$/, async id => {
 route(/^#\/chart\/(\d+)$/, async id=>{
   const path='/projects/'+id;
   const [p,legend]=await Promise.all([api(path),api(path+'/legend').catch(()=>null)]);
-  chartPage($out,topbar('Confetti preview',{back:'#/p/'+id,sub:true}),p,legend?.colours);
+  chartPage($out,topbar('Confetti preview',{back:'#/p/'+id,sub:true,
+    right:`<button class="iconbtn flush-r" id="chart-help-button" hidden aria-label="Confetti preview help"
+      aria-haspopup="dialog" aria-expanded="false" aria-controls="chart-help">${svg('help',23)}</button>`
+  }),p,legend?.colours);
 });
 
 /* =============================================================== #/p/:id */
