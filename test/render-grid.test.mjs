@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeGrid} from '../app/core/progress-grid.js';
-import {renderPictures,profile,detectGrid,drillColours,confettiMap,previewCuts,placementStats} from '../app/core/render-grid.js';
+import {kitPalette,renderPictures,profile,detectGrid,drillColours,confettiMap,previewCuts,placementStats} from '../app/core/render-grid.js';
 
 test('a saved original works even if imported without a fidelity flag',()=>{
   const covers=JSON.stringify(['x-full3.webp','x-full3.webp','gone-full3.png','own-more-full3.jpg',
@@ -112,15 +112,13 @@ test('palette matching uses the nearest shade once per drill and respects exclus
   assert.equal(confettiMap(samples,5,1,grid).changes,1);
 });
 
-test('missing, incomplete and indistinguishable palettes preserve the visual map',()=>{
-  const samples=image(4,2,x=>[0,27,55,90][x]);
-  const original=confettiMap(samples,4,2);
+test('a count or fewer than two distinct swatches cannot enable preview',()=>{
   const black={hex:'#000000'}, white={hex:'#FFFFFF'};
-  assert.equal(original.paletteSize,0);
-  assert.equal(original.changes,4);
-  for (const palette of [null,[],47,[black],[white,{hex:'ffffff'}],[{code:'310'},{code:'B5200'}],
-    [black,white,null],[black,white,{hex:'#abcxyz'}],[black,white,{hex:null}]]) {
-    assert.deepEqual(confettiMap(samples,4,2,null,palette),original);
+  for (const palette of [null,[],47,[black],[white,{hex:'ffffff'}],[{code:'310'},{code:'B5200'}]]) {
+    assert.equal(kitPalette(palette),null);
+  }
+  for (const missing of [null,{hex:'#abcxyz'},{hex:null}]) {
+    assert.deepEqual(kitPalette([black,white,missing]),[0,0xffffff]);
   }
 });
 
@@ -143,14 +141,14 @@ function sampleWork(w,h,colour,grid=makeGrid(w,h,w,h),palette) {
 }
 
 test('confetti, blocking and the two placement directions measure different things',()=>{
-  const stats=(w,h,f)=>placementStats(sampleWork(w,h,f).total);
+  const stats=(w,h,f)=>placementStats(sampleWork(w,h,f,undefined,[{hex:'000000'},{hex:'ff0000'}]).total);
   assert.deepEqual(stats(3,3,()=>0),{drills:9,colours:1,confetti:0,blocking:9,horizontal:9,vertical:9});
   assert.deepEqual(stats(4,4,(x,y)=>255*((x+y)%2)),{drills:16,colours:2,confetti:16,blocking:0,horizontal:0,vertical:0});
   assert.deepEqual(stats(10,2,(_,y)=>255*y),{drills:20,colours:2,confetti:0,blocking:0,horizontal:18,vertical:0});
   assert.deepEqual(stats(2,10,x=>255*x),{drills:20,colours:2,confetti:0,blocking:0,horizontal:0,vertical:18});
   assert.deepEqual(stats(7,1,x=>x<3?0:255),{drills:7,colours:2,confetti:3,blocking:0,horizontal:6,vertical:0});
   assert.equal(stats(4,2,()=>0).blocking,0);
-  assert.equal(stats(10,1,x=>10*x).confetti,10);
+  assert.equal(sampleWork(10,1,x=>10*x).total.confetti,10);
 });
 
 test('only whole loads fit and the same runs work for different head sizes',()=>{
@@ -165,10 +163,11 @@ test('seams split groups, transparent drills break runs, excluded sections contr
   g.cells[1]=null;
   const data=image(12,1,()=>30);
   data[4*9+3]=0;
-  const {total,sections}=confettiMap(data,12,1,g).work;
+  const palette=[{hex:'000000'},{hex:'ff0000'}];
+  const {total,sections}=confettiMap(data,12,1,g,palette).work;
   assert.deepEqual(placementStats(total),{drills:7,colours:1,confetti:3,blocking:0,horizontal:3,vertical:0});
   assert.deepEqual(sections.map(s=>s.drills),[4,0,3]);
-  const split=sampleWork(6,1,()=>0,makeGrid(6,1,2,1));
+  const split=sampleWork(6,1,()=>0,makeGrid(6,1,2,1),palette);
   assert.deepEqual(placementStats(split.total),{drills:6,colours:1,confetti:6,blocking:0,horizontal:0,vertical:0});
 });
 
@@ -180,7 +179,7 @@ test('all measures use the same palette rules as neighbouring drills',()=>{
   assert.equal(work(shades).confetti,9);
   assert.equal(work(shades).horizontal,0);
   assert.equal(work().blocking,9);
-  assert.deepEqual(work([...shades,{}]),work());
+  assert.deepEqual(work([...shades,{}]),work(shades));
 });
 
 test('preview uses saved sections, then 10 cm cuts with partial edges, then equal tiles',()=>{
@@ -213,13 +212,41 @@ test('colour counts use distinct matched shades in each cut and across the visib
   assert.deepEqual(masked.sections.map(s=>s.colours),[2,0,1]);
 });
 
-test('visual colour counts tolerate small variations without merging a gradient',()=>{
+test('no picture-only colour count is guessed when a palette is unavailable',()=>{
   const grid=makeGrid(8,1,4,1);
   const samples=image(8,1,x=>[0,16,27,28,28,0,255,0][x]);
-  const {total,sections}=confettiMap(samples,8,1,grid).work;
-  assert.equal(total.colours,3);
-  assert.deepEqual(sections.map(s=>s.colours),[2,3]);
-  assert.deepEqual(confettiMap(samples,8,1,grid,[{hex:'000000'},{}]).work,{total,sections});
-  grid.cells.fill(null);
-  assert.equal(confettiMap(samples,8,1,grid).work.total.colours,0);
+  for (const list of [[],[{hex:'000000'},{}]]) {
+    const {matched,sections}=confettiMap(samples,8,1,grid,list,{colors:77}).work;
+    assert.equal(matched,0);
+    assert.deepEqual(sections.map(s=>s.colours),[0,0]);
+  }
+});
+
+test('the whole kit keeps its listed count even if the picture shows fewer shades',()=>{
+  const pixels=image(4,1,()=>0);
+  const grid=makeGrid(4,1,2,1);
+  grid.cells[1]=null;
+  const list=[{code:'310',hex:'000000'},{code:'AB310',hex:'000000'},{code:'White',hex:'ffffff'}];
+  const map=confettiMap(pixels,4,1,grid,list);
+  assert.equal(map.work.total.colours,3);
+  assert.equal(map.work.matched,1);
+  assert.equal(map.paletteSize,2);
+  assert.equal(map.missingSwatches,0);
+  assert.deepEqual(map.work.sections.map(s=>s.colours),[1,0]);
+  assert.equal(confettiMap(pixels,4,1,grid,undefined,{colors:77}).work.total.colours,77);
+  assert.equal(confettiMap(pixels,4,1,grid,list,{colors:4}).work.total.colours,4);
+  assert.equal(confettiMap(pixels,4,1,grid,list,{colors:4,local_legend:{confirmed:true}}).work.total.colours,3);
+});
+
+test('an unavailable swatch preserves the kit count and known swatches help identify close colours in cuts',()=>{
+  const list=[{code:'310',hex:'000000'},{code:'321',hex:'140000'},{code:'L3746',hex:null,count:299}];
+  const grid=makeGrid(6,1,3,1);
+  const pixels=image(6,1,x=>[0,20,0,255,255,250][x]);
+  const result=confettiMap(pixels,6,1,grid,list);
+  assert.equal(result.work.total.colours,3);
+  assert.equal(result.paletteSize,2);
+  assert.equal(result.work.matched,2);
+  assert.equal(result.missingSwatches,1);
+  assert.deepEqual(result.work.sections.map(s=>s.colours),[2,1]);
+  assert.equal(result.changes,confettiMap(pixels,6,1,grid,list.slice(0,2)).changes);
 });

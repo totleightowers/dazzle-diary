@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyse} from '../app/core/confetti.js';
 import {makeGrid} from '../app/core/progress-grid.js';
+import * as db from '../app/local/idb.js';
 import {mount} from './mount.mjs';
 test('orthogonal metrics on known symbols',()=>{
   const uniform=analyse('A A\nA A').total;
@@ -30,7 +31,7 @@ test('unequal edges, blank and unknown denominators',()=>{
 
 test('confetti preview requires a full-size local shop original, including direct navigation',async()=>{
   const m=await mount({width:320});
-  const p=await m.seed({title:'Chart',status:'received',cover_hifi:3,cover:'own-kept.jpg',
+  const p=await m.seed({title:'Chart',colors:77,status:'received',cover_hifi:3,cover:'own-kept.jpg',
     covers:JSON.stringify(['own-kept.jpg','kit-full2.jpg','kit-full3.jpg','https://shop.example/kit-full3.jpg'])});
   m.files.set('covers/own-kept.jpg','personal');
   m.files.set('covers/kit-full2.jpg','old');
@@ -41,6 +42,13 @@ test('confetti preview requires a full-size local shop original, including direc
   assert.equal(m.find('#symbols'),null);
   assert.equal(m.find('#render-preview'),null);
   m.files.set('covers/kit-full3.jpg','original');
+  await m.go('#/p/'+p.id);
+  assert.equal(m.find('[data-go="#/chart/'+p.id+'"]'),null);
+  await m.go('#/chart/'+p.id);
+  assert.match(m.text(),/at least two distinct colour swatches/);
+  assert.equal(m.find('#render-preview'),null);
+  const codes=[{code:'310',hex:'000000'},{code:'B5200',hex:'FFFFFF'},{code:'L3746'}];
+  await db.put('projects',{...await db.get('projects',p.id),local_legend:{confirmed:true,codes}});
   await m.go('#/p/'+p.id);
   assert.ok(m.find('[data-go="#/chart/'+p.id+'"]'));
 });
