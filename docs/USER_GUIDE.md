@@ -942,6 +942,8 @@ Confetti preview requires at least two distinct saved swatches. The app skips ki
 
 **+ quantities** means the preview used the saved amounts of each colour to refine the matches. A shop picture can make two shades look alike. When one shade appears far more often than expected, the preview checks whether some drills fit another shade almost as well. It keeps exact swatch matches. If the quantities are missing or don’t fit the detected grid, the preview uses swatches alone.
 
+Tap **?** in the top right to see what the selected measure means and how to read the map. Expand **How estimates work** for the drill grid and cut layout. Close help with **×**, a tap outside or Back. Your selected cut, zoom and multiplacer size stay in place.
+
 Choose your multiplacer size from 2 to 15 drills. The preview starts at 3. Tap a measure to see its percentage or colour count over the render. Tap a cut for its row, column and all five estimates. Use **Whole kit** to return to the overall figures. **Show grid** toggles the overlay. **Enlarge** helps you see and select small cuts. Drag the enlarged picture to move around.
 
 - **Confetti** counts drills in groups of one to three of the same apparent colour, connected along their sides.

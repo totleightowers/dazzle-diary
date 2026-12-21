@@ -29,27 +29,55 @@ function measure(image) {
 }
 
 const metrics=[
-  ['confetti','Confetti','Drills in tiny groups of 1–3, joined along their sides.'],
-  ['blocking','Colour blocking','Drills in groups of 9 or more with at least one solid 2 × 2 patch.'],
-  ['horizontal','Horizontal','Drills you could place in full groups across a row.'],
-  ['vertical','Vertical','Drills you could place in full groups down a column.'],
-  ['colours','Number of colours','Each cut estimates the distinct colours you’ll need there.']
+  ['confetti','Confetti','The percentage of drills that sit alone or in groups of two or three of the same colour. Diagonals don’t count.'],
+  ['blocking','Colour blocking','The percentage of drills in groups of nine or more of the same colour, with at least one solid 2 × 2 patch.'],
+  ['horizontal','Horizontal','The percentage of drills you could place across rows with a full multiplacer.'],
+  ['vertical','Vertical','The percentage of drills you could place down columns with a full multiplacer.'],
+  ['colours','Number of colours','The whole kit uses the saved colour count. Each cut shows an estimate from the available swatches.']
 ];
 
-function showMap(out,image,{cols,rows},map,layout) {
-  const method=`${map.missingSwatches?'Partial palette':'Kit palette'}${map.fitted?' + quantities':''} · Matched ${map.work.matched} of ${map.paletteSize} shades`+
+function chartHelp(button,dialog,title) {
+  dialog.querySelector('strong[data-kit]').textContent=title;
+  // WebView sends Android Back through history. Give the dialog its own
+  // entry so dismissing it never rebuilds the map or loses the selected cut.
+  function dismiss() {
+    window.removeEventListener('popstate',dismiss);
+    dialog.close();
+    button.setAttribute('aria-expanded','false');
+    button.focus({preventScroll:true});
+  }
+  function close() {
+    if (history.state?.chartHelp) history.back();
+    else dismiss();
+  }
+  dialog.querySelector('button').onclick=close;
+  dialog.onclick=e=>{ if (e.target===dialog) close(); };
+  dialog.oncancel=e=>{ e.preventDefault(); close(); };
+  button.onclick=()=>{
+    dialog.querySelector('details').open=false;
+    dialog.showModal();
+    dialog.scrollTop=0;
+    button.setAttribute('aria-expanded','true');
+    history.pushState({chartHelp:true},'');
+    window.addEventListener('popstate',dismiss);
+  };
+}
+
+function showMap(out,image,{cols,rows},map,layout,dialog) {
+  dialog.querySelector('[data-grid]').textContent=
+    `${cols} × ${rows} drill grid · ${map.cols} columns × ${map.rows} rows from the top left. The cuts may differ from your perforations. Previewing a cut leaves your progress unchanged.`;
+  const method=`${map.missingSwatches?'Partial palette':'Kit palette'}${map.fitted?' + quantities':''} · ${map.work.matched} of ${map.paletteSize} shades`+
     (map.missingSwatches?` · ${map.missingSwatches} missing swatch${map.missingSwatches===1?'':'es'}`:'');
   const tracks=spans=>spans.map(n=>`minmax(0,${n}fr)`).join(' ');
   const coord=i=>`Row ${1+Math.floor(i/map.cols)}, column ${1+i%map.cols}`;
   let active=0, selected=-1;
   out.removeAttribute('aria-live');
-  out.innerHTML=`<p>${method} · ${cols} × ${rows} drill grid</p>
+  out.innerHTML=`<p class="chart-method">${method}</p>
     <label class="tool-fields">Multiplacer<select id="placer">
       ${Array.from({length:14},(_,i)=>`<option value="${i+2}" ${i===1?'selected':''}>${i+2} drills</option>`).join('')}
     </select></label>
     <h3 aria-live="polite"></h3>
     <div class="confetti-metrics">${metrics.map(([,name])=>`<button>${name}<strong></strong></button>`).join('')}</div>
-    <p id="metric-help"></p>
     <p id="map-key"></p>
     <div class="confetti-tools">
       <button id="whole">Whole kit</button>
@@ -58,10 +86,7 @@ function showMap(out,image,{cols,rows},map,layout) {
     </div>
     <div class="confetti-scroll"><div class="confetti-render"><div class="confetti-map" style="grid-template-columns:${tracks(map.widths)};grid-template-rows:${tracks(map.heights)}">
       ${map.work.sections.map(()=>'<button><span></span></button>').join('')}
-    </div></div></div>
-    <p>Tap a measure to map it, then a cut to see its estimates. Darker labels mean higher values. Enlarge to see small cuts. A dash marks an empty cut.</p>
-    <p>Similar colours can hide different symbols. Check the canvas before loading your pen.</p>
-    <p>Perforations may differ from the grid. Each direction is a separate option. Percentages can overlap. Your progress and finish estimate stay the same.</p>`;
+    </div></div></div>`;
   const find=selector=>out.querySelector(selector);
   const placer=find('#placer'), board=find('.confetti-map'), whole=find('#whole');
   const render=find('.confetti-render'), zoom=find('#zoom-map'), toggle=find('#toggle-map');
@@ -108,9 +133,10 @@ function showMap(out,image,{cols,rows},map,layout) {
     summary();
     const [key,name,help]=metrics[active];
     const count=key==='colours';
-    find('#metric-help').textContent=count && map.kitCount
-      ? `Whole kit · ${map.kitCount} colours on file. ${help}` : help;
-    find('#map-key').textContent=`${name}${count?'':' (%)'} · ${layout} · ${map.cols} columns × ${map.rows} rows from top left`;
+    dialog.querySelector('h2').textContent=name;
+    dialog.querySelector('#chart-definition').textContent=help;
+    dialog.querySelector('[data-placing]').hidden=key!=='horizontal' && key!=='vertical';
+    find('#map-key').textContent=`${name}${count?'':' (%)'} · ${layout}`;
     map.work.sections.forEach((section,i)=>{
       const button=board.children[i];
       if (!section.drills) {
@@ -142,19 +168,35 @@ export function chartPage(root,bar,project,kitColours) {
     : !kitPalette(kitColours) ? 'Confetti preview needs at least two distinct colour swatches in the drill list.' : '';
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div>
     <div class="scroll pad stack" style="padding-block:16px 32px">
-      ${unavailable?`<p>${unavailable}</p>`:`<p>Estimate colours, confetti, blocks and multiplacer runs from your kit’s swatches and a full-size shop picture.</p>
+      ${unavailable?`<p>${unavailable}</p>`:`
         ${files.length>1?`<label class="tool-fields">Shop picture<select id="render-choice">
           ${files.map((_,i)=>`<option value="${i}">Picture ${i+1} of ${files.length}</option>`).join('')}
         </select></label>`:''}
         <img id="render-preview" alt="Selected shop picture">
         <div id="chart-result" class="panel pad-in" aria-live="polite"></div>`}
-    </div></div>`;
+    </div>
+    <dialog id="chart-help" aria-labelledby="chart-meaning" aria-describedby="chart-definition">
+      <header><h2 id="chart-meaning"></h2><button class="iconbtn" aria-label="Close help" autofocus>×</button></header>
+      <section>
+        <p id="chart-definition"></p>
+        <p data-placing>Changing the multiplacer size affects only Horizontal and Vertical. They can overlap.</p>
+        <strong>Reading the map</strong>
+        <p>Tap a cut for its numbers. Tap again for the whole kit. Darker labels mean higher values. A dash marks an empty cut.</p>
+        <details><summary>How estimates work</summary>
+          <p>The preview matches the shop render to saved swatches and uses drill quantities when they fit the grid. Similar colours can have different symbols. Check your canvas before loading your pen.</p>
+          <strong data-kit></strong><p data-grid></p>
+        </details>
+      </section>
+    </dialog></div>`;
   if (unavailable) return;
+  const helpButton=root.querySelector('#chart-help-button'), dialog=root.querySelector('#chart-help');
+  chartHelp(helpButton,dialog,project.title);
   const image=document.getElementById('render-preview');
   const choice=document.getElementById('render-choice');
   const out=document.getElementById('chart-result');
   let revision=0;
   async function check(start,automatic=false) {
+    helpButton.hidden=true;
     out.before(image);
     out.setAttribute('aria-live','polite');
     const token=++revision;
@@ -172,7 +214,11 @@ export function chartPage(root,bar,project,kitColours) {
           const grid=previewCuts(project);
           const layout=project.grid?'Saved sections':grid?'Approx. 10 × 10 cm cuts':'Equal sections';
           const map=confettiMap(result.colours,result.cols,result.rows,grid,kitColours,project);
-          if (map.work.total.drills) return showMap(out,image,result,map,layout);
+          if (map.work.total.drills) {
+            showMap(out,image,result,map,layout,dialog);
+            helpButton.hidden=false;
+            return;
+          }
           emptyGrid=true;
           if (automatic) continue;
           out.textContent=emptyMessage;
