@@ -1,6 +1,7 @@
 import { readBackup, writeBackup } from './backup.js';
 import { chooseExisting, undoExtraOrder } from './import-link.js';
 import { isOwned } from './core/ownership.js';
+import { kitPalette } from './core/render-grid.js';
 import { chartPage, fullPictures } from './chart.js';
 import { comparePage } from './compare.js';
 import { exportPage } from './catalogue-export.js';
@@ -2027,7 +2028,7 @@ route(/^#\/p\/(\d+)$/, async (id) => {
             <button class="btn ghost" data-go="#/tags/${p.id}">Manage tags</button></div>
         </details>
         <div class="tool-actions">
-          ${fullPictures(p).length ? `<button class="chip" data-go="#/chart/${p.id}">Confetti preview</button>` : ''}
+          ${fullPictures(p).length && kitPalette(legend.colours) ? `<button class="chip" data-go="#/chart/${p.id}">Confetti preview</button>` : ''}
           ${canQueue(p) ? `<button class="chip" id="queue-membership">${queueLabel()}</button>` : ''}
           <button class="chip" data-go="#/compare/${p.id}">Compare sizes</button></div>
         ${estimate && isOwned(p) && !['completed','abandoned'].includes(p.status) ? `<details class="panel pad-in" id="pace">

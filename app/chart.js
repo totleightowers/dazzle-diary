@@ -1,4 +1,4 @@
-import { renderPictures, profile, detectGrid, drillColours, confettiMap, previewCuts, placementStats } from './core/render-grid.js';
+import { kitPalette, renderPictures, profile, detectGrid, drillColours, confettiMap, previewCuts, placementStats } from './core/render-grid.js';
 
 export const fullPictures = project =>
   renderPictures(project, path => window.LogbookNative?.exists?.(path));
@@ -33,13 +33,12 @@ const metrics=[
   ['blocking','Colour blocking','Drills in groups of 9 or more with at least one solid 2 × 2 patch.'],
   ['horizontal','Horizontal','Drills you could place in full groups across a row.'],
   ['vertical','Vertical','Drills you could place in full groups down a column.'],
-  ['colours','Number of colours','Estimated distinct shades in the visible drills. Each shade counts once per cut and once across the whole kit.']
+  ['colours','Number of colours','Each cut estimates the distinct colours you’ll need there.']
 ];
 
 function showMap(out,image,{cols,rows},map,layout) {
-  const method=map.paletteSize
-    ? `Kit palette · ${map.paletteSize} saved shades`
-    : 'Visual estimate · Using picture colours';
+  const method=`${map.missingSwatches?'Partial palette':'Kit palette'} · Matched ${map.work.matched} of ${map.paletteSize} shades`+
+    (map.missingSwatches?` · ${map.missingSwatches} missing swatch${map.missingSwatches===1?'':'es'}`:'');
   const tracks=spans=>spans.map(n=>`minmax(0,${n}fr)`).join(' ');
   const coord=i=>`Row ${1+Math.floor(i/map.cols)}, column ${1+i%map.cols}`;
   let active=0, selected=-1;
@@ -109,7 +108,8 @@ function showMap(out,image,{cols,rows},map,layout) {
     summary();
     const [key,name,help]=metrics[active];
     const count=key==='colours';
-    find('#metric-help').textContent=help;
+    find('#metric-help').textContent=count && map.kitCount
+      ? `Whole kit · ${map.kitCount} colours on file. ${help}` : help;
     find('#map-key').textContent=`${name}${count?'':' (%)'} · ${layout} · ${map.cols} columns × ${map.rows} rows from top left`;
     map.work.sections.forEach((section,i)=>{
       const button=board.children[i];
@@ -138,17 +138,18 @@ function showMap(out,image,{cols,rows},map,layout) {
 
 export function chartPage(root,bar,project,kitColours) {
   const files=fullPictures(project);
+  const unavailable=!files.length ? 'A full-size shop picture saved on this device is needed for a preview.'
+    : !kitPalette(kitColours) ? 'Confetti preview needs at least two distinct colour swatches in the drill list.' : '';
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div>
     <div class="scroll pad stack" style="padding-block:16px 32px">
-      ${files.length?`<p>Estimate colours, confetti, blocks and multiplacer runs from full-size shop pictures saved on this device.</p>
+      ${unavailable?`<p>${unavailable}</p>`:`<p>Estimate colours, confetti, blocks and multiplacer runs from your kit’s swatches and a full-size shop picture.</p>
         ${files.length>1?`<label class="tool-fields">Shop picture<select id="render-choice">
           ${files.map((_,i)=>`<option value="${i}">Picture ${i+1} of ${files.length}</option>`).join('')}
         </select></label>`:''}
         <img id="render-preview" alt="Selected shop picture">
-        <div id="chart-result" class="panel pad-in" aria-live="polite"></div>`:
-      '<p>A full-size shop picture saved on this device is needed for a preview.</p>'}
+        <div id="chart-result" class="panel pad-in" aria-live="polite"></div>`}
     </div></div>`;
-  if (!files.length) return;
+  if (unavailable) return;
   const image=document.getElementById('render-preview');
   const choice=document.getElementById('render-choice');
   const out=document.getElementById('chart-result');
@@ -170,7 +171,7 @@ export function chartPage(root,bar,project,kitColours) {
         if (result) {
           const grid=previewCuts(project);
           const layout=project.grid?'Saved sections':grid?'Approx. 10 × 10 cm cuts':'Equal sections';
-          const map=confettiMap(result.colours,result.cols,result.rows,grid,kitColours);
+          const map=confettiMap(result.colours,result.cols,result.rows,grid,kitColours,project);
           if (map.work.total.drills) return showMap(out,image,result,map,layout);
           emptyGrid=true;
           if (automatic) continue;

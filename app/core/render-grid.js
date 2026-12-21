@@ -109,14 +109,14 @@ export function drillColours(data, cols, rows) {
   return result;
 }
 
-// Missing shades could force unrelated drills into the same bucket. Use
-// the visual estimate for the whole picture if the legend is incomplete.
-function kitPalette(colours) {
+// Missing swatches still count towards the kit total. Only usable shades
+// participate in matching, and the preview reports any gaps separately.
+export function kitPalette(colours) {
   if (!Array.isArray(colours) || colours.length<2) return null;
   const shades=new Set();
   for (const colour of colours) {
     const value=typeof colour?.hex==='string' && rgb(colour.hex);
-    if (!value) return null;
+    if (!value) continue;
     const [r,g,b]=value;
     shades.add((r<<16)|(g<<8)|b);
   }
@@ -167,30 +167,32 @@ export function placementStats(section, size=3) {
   return {drills,confetti,blocking,colours,horizontal:covered(section.horizontal),vertical:covered(section.vertical)};
 }
 
-function workMap(rgba, shades, region, cols, count) {
+// A kit can have two finishes with the same swatch, or codes with no
+// swatch at all. Only the per-cut estimates need to identify them by eye.
+function kitColourCount(project,colours) {
+  const listed=Number(project.colors);
+  const codes=new Set();
+  for (const entry of colours || []) {
+    if (entry?.code) codes.add(entry.code+'|'+(entry.finish||''));
+  }
+  if (project.local_legend?.confirmed && codes.size) return codes.size;
+  return Number.isSafeInteger(listed) && listed>0 ? listed : codes.size;
+}
+
+function workMap(rgba, shades, region, cols, count, kitCount) {
   const empty=()=>({drills:0,confetti:0,blocking:0,horizontal:new Map(),vertical:new Map()});
   const sections=Array.from({length:count},empty), total=empty();
   const n=region.length;
   const labels=new Int32Array(n), queue=new Int32Array(n);
   const same=(i,j)=>!changed(rgba,shades,i,j);
-  // Use the same shade IDs across cuts. Without a saved palette, match
-  // against fixed samples so small steps in a gradient cannot chain together.
   const seen=sections.map(()=>new Set()), all=new Set();
-  const samples=[];
-  function visualShade(i) {
-    for (const sample of samples) if (same(i,sample)) return sample;
-    samples.push(i);
-    return i;
-  }
-  for (let i=0; i<n; i++) {
+  if (shades) for (let i=0; i<n; i++) {
     if (region[i]<0) continue;
-    const shade=shades ? shades[i] : visualShade(i);
-    seen[region[i]].add(shade);
-    all.add(shade);
+    seen[region[i]].add(shades[i]);
+    all.add(shades[i]);
   }
+  total.colours=kitCount || all.size;
   sections.forEach((section,i)=>{section.colours=seen[i].size;});
-  total.colours=all.size;
-
   // Flood from a fixed sample as well as checking the immediate neighbour.
   // This prevents a slow gradient joining two very different colours.
   for (let start=0; start<n; start++) {
@@ -248,7 +250,7 @@ function workMap(rgba, shades, region, cols, count) {
       for (const [length,num] of section[axis]) total[axis].set(length,(total[axis].get(length)||0)+num);
     }
   }
-  return {total,sections};
+  return {total,sections,matched:all.size};
 }
 
 // Saved sections always win. A temporary grid never enables progress tracking.
@@ -260,8 +262,11 @@ export function previewCuts(project) {
   } catch { return null; } // Missing dimensions or too many sections.
 }
 
-export function confettiMap(rgba, cols, rows, grid, colours) {
-  const palette=kitPalette(colours);
+export function confettiMap(rgba, cols, rows, grid, colours, project={}) {
+  const list=Array.isArray(colours) ? colours : [];
+  const kitCount=kitColourCount(project,list);
+  const palette=kitPalette(list);
+  const missingSwatches=Math.max(kitCount,list.length)-list.filter(c=>rgb(c?.hex)).length;
   const shades=palette ? new Uint32Array(cols*rows) : null;
   const shape=grid ? geometry(grid) : {cols:Math.min(8,cols),rows:Math.min(8,rows)};
   const sections=Array.from({length:shape.cols*shape.rows},()=>({pairs:0,changes:0}));
@@ -289,7 +294,7 @@ export function confettiMap(rgba, cols, rows, grid, colours) {
       if (y) compare(i,i-cols);
     }
   }
-  const work=workMap(rgba,shades,region,cols,sections.length);
-  return {pairs,changes,sections,work,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,
+  const work=workMap(rgba,shades,region,cols,sections.length,kitCount);
+  return {pairs,changes,sections,work,kitCount,missingSwatches,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,
     widths:shape.widths || Array(shape.cols).fill(1), heights:shape.heights || Array(shape.rows).fill(1)};
 }
