@@ -183,3 +183,17 @@ test('queue shows a shortlist, hides help and preserves old plans when reordered
   assert.deepEqual(await m.api('/queue'),[plan]);
   assert.equal((await m.api('/projects/'+b.id)).status,'received');
 });
+
+test('queue rows show stash counts and centimetres, mark estimates and omit missing facts',async()=>{
+  const m=await mount({width:1225});
+  const kit=details=>m.seed({status:'received',...details});
+  const a=await kit({title:'Stella',drills:66304,colors:56,width_in:22,height_in:29});
+  const b=await kit({title:'Estimated',width_in:10,height_in:10,shape:'Square'});
+  const c=await kit({title:'Unknown'});
+  await m.api('/queue',{method:'PUT',body:{items:[a,b,c]}});
+  await m.go('#/queue');
+  const facts=i=>m.all(`[data-place="${i}"] .queue-facts span`).map(el=>el.textContent);
+  assert.deepEqual(facts(0),['66,304 drills','56 colours','55.88 × 73.66 cm']);
+  assert.deepEqual(facts(1),['≈10,400 drills','25.4 × 25.4 cm']);
+  assert.deepEqual(facts(2),[]);
+});

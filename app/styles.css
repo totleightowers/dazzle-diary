@@ -1160,11 +1160,13 @@ select.fld {
 .queue-add .btn {flex:none;padding-inline:12px}
 #queue-rows {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .queue-row {padding:8px;flex-wrap:wrap}
-.queue-open {flex:1 1 190px;min-width:0;gap:10px;text-align:left;overflow-wrap:anywhere}
-.queue-open .tnum {min-width:2ch;text-align:center;color:var(--ink-mid)}
+.queue-open {flex:1 1 250px;min-width:0;gap:10px;text-align:left;overflow-wrap:anywhere}
+.queue-open > .tnum {min-width:2ch;text-align:center;color:var(--ink-mid)}
 .queue-open .thumb {width:52px;height:60px}
 .queue-open img {pointer-events:none}
 .queue-open small {display:block;color:var(--ink-mid);margin-top:3px}
+.queue-open .queue-facts {display:flex;flex-wrap:wrap;gap:2px 12px}
+.queue-open .queue-facts:empty {display:none}
 .queue-actions {margin-left:auto}
 .queue-actions button:disabled {opacity:.3}
 .queue-actions [data-step="-1"] svg {transform:rotate(-90deg)}
@@ -1190,10 +1192,16 @@ select.fld {
 .confetti-render.enlarged { width:175%; }
 .confetti-render img { width:100%; height:auto; pointer-events:none; }
 .confetti-map:not([hidden]) { position:absolute; inset:0; display:grid; font:700 12px var(--sans, sans-serif); }
+#chart-result { container-type:inline-size; }
 .confetti-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .confetti-metrics button { display:grid; gap:4px; align-content:center; background:var(--paper); border:2px solid transparent;
   padding:10px 4px; border-radius:12px; font-size:14px; overflow-wrap:anywhere; }
 .confetti-metrics strong { font-size:22px; }
+.confetti-metrics button:last-child { grid-column:1/-1; display:flex; align-items:center; justify-content:center; gap:12px; }
+@container (min-width: 600px) {
+  .confetti-metrics { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .confetti-metrics button:last-child { grid-column:auto; display:grid; gap:4px; }
+}
 .confetti-metrics [aria-pressed="true"] { border-color:var(--accent); background:var(--chip-bg); }
 .confetti-map [aria-pressed="true"] { box-shadow:inset 0 0 0 2px #111, inset 0 0 0 4px white; }
 #chart-result h3 { font-size:16px; margin-block:12px; }

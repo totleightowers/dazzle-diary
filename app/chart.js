@@ -32,7 +32,8 @@ const metrics=[
   ['confetti','Confetti','Drills in tiny groups of 1–3, joined along their sides.'],
   ['blocking','Colour blocking','Drills in groups of 9 or more with at least one solid 2 × 2 patch.'],
   ['horizontal','Horizontal','Drills you could place in full groups across a row.'],
-  ['vertical','Vertical','Drills you could place in full groups down a column.']
+  ['vertical','Vertical','Drills you could place in full groups down a column.'],
+  ['colours','Number of colours','Estimated distinct shades in the visible drills. Each shade counts once per cut and once across the whole kit.']
 ];
 
 function showMap(out,image,{cols,rows},map,layout) {
@@ -59,7 +60,7 @@ function showMap(out,image,{cols,rows},map,layout) {
     <div class="confetti-scroll"><div class="confetti-render"><div class="confetti-map" style="grid-template-columns:${tracks(map.widths)};grid-template-rows:${tracks(map.heights)}">
       ${map.work.sections.map(()=>'<button><span></span></button>').join('')}
     </div></div></div>
-    <p>Tap a measure to map it, then a cut to see its estimates. Darker labels mean higher percentages. Enlarge to see small cuts. A dash marks an empty cut.</p>
+    <p>Tap a measure to map it, then a cut to see its estimates. Darker labels mean higher values. Enlarge to see small cuts. A dash marks an empty cut.</p>
     <p>Similar colours can hide different symbols. Check the canvas before loading your pen.</p>
     <p>Perforations may differ from the grid. Each direction is a separate option. Percentages can overlap. Your progress and finish estimate stay the same.</p>`;
   const find=selector=>out.querySelector(selector);
@@ -86,14 +87,16 @@ function showMap(out,image,{cols,rows},map,layout) {
   toggle.onclick=()=>showGrid(board.hidden);
   const cards=out.querySelectorAll('.confetti-metrics button');
   const stats=s=>placementStats(s,Number(placer.value));
-  const pct=(s,key)=>Math.round(100*s[key]/s.drills);
+  const value=(s,key)=>key==='colours' ? s.colours : Math.round(100*s[key]/s.drills);
+  const maxColours=Math.max(...map.work.sections.map(s=>s.colours));
   function summary() {
     const s=stats(selected<0 ? map.work.total : map.work.sections[selected]);
     find('h3').textContent=`${selected<0?'Whole kit':coord(selected)} · ${s.drills.toLocaleString()} drills`;
     whole.disabled=selected<0;
     cards.forEach((button,i)=>{
       button.setAttribute('aria-pressed',i===active);
-      button.querySelector('strong').textContent=pct(s,metrics[i][0])+'%';
+      const key=metrics[i][0];
+      button.querySelector('strong').textContent=value(s,key)+(key==='colours'?'':'%');
     });
   }
   function select(index) {
@@ -105,8 +108,9 @@ function showMap(out,image,{cols,rows},map,layout) {
   function update() {
     summary();
     const [key,name,help]=metrics[active];
+    const count=key==='colours';
     find('#metric-help').textContent=help;
-    find('#map-key').textContent=`${name} (%) · ${layout} · ${map.cols} columns × ${map.rows} rows from top left`;
+    find('#map-key').textContent=`${name}${count?'':' (%)'} · ${layout} · ${map.cols} columns × ${map.rows} rows from top left`;
     map.work.sections.forEach((section,i)=>{
       const button=board.children[i];
       if (!section.drills) {
@@ -115,11 +119,14 @@ function showMap(out,image,{cols,rows},map,layout) {
         button.setAttribute('aria-label',coord(i)+', unavailable');
         return;
       }
-      const n=pct(stats(section),key);
+      const n=value(stats(section),key);
       button.firstElementChild.textContent=n;
-      button.setAttribute('aria-label',`${coord(i)}, ${name} ${n}%`);
+      const label=count ? `${n} ${n===1?'colour':'colours'}` : `${name} ${n}%`;
+      button.setAttribute('aria-label',`${coord(i)}, ${label}`);
       button.setAttribute('aria-pressed',i===selected);
-      button.dataset.level=String(Math.min(4,Math.floor(n/(key==='confetti'?5:20))));
+      // Scale counts to the busiest cut, with a single shade always light.
+      const level=count ? (n-1)*5/Math.max(1,maxColours) : n/(key==='confetti'?5:20);
+      button.dataset.level=String(Math.min(4,Math.floor(level)));
     });
   }
   Array.from(board.children).forEach((button,i)=>button.onclick=()=>select(selected===i?-1:i));
@@ -133,7 +140,7 @@ export function chartPage(root,bar,project,kitColours) {
   const files=fullPictures(project);
   root.innerHTML=`<div class="screen reading"><div class="topbar">${bar}</div>
     <div class="scroll pad stack" style="padding-block:16px 32px">
-      ${files.length?`<p>Find confetti, colour blocks and runs for your multiplacer. Only full-size shop pictures saved on this device are checked.</p>
+      ${files.length?`<p>Estimate colours, confetti, blocks and multiplacer runs from full-size shop pictures saved on this device.</p>
         ${files.length>1?`<label class="tool-fields">Shop picture<select id="render-choice">
           ${files.map((_,i)=>`<option value="${i}">Picture ${i+1} of ${files.length}</option>`).join('')}
         </select></label>`:''}

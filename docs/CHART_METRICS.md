@@ -21,6 +21,8 @@ The preview uses saved sections, or temporary 10 × 10 cm cuts based on the kit 
 - A flood fill starts at the next unassigned drill in reading order. A drill must match both the adjacent drill and the starting drill, which limits drift across gradual colour changes. A group stops at a cut boundary.
 - **Horizontal** and **vertical** coverage use independent runs across rows and down columns. Each drill must match the previous drill and the first drill of the run. Gaps and cut edges break a run. In a run of length L, a tool of size N covers N × floor(L / N) drills. Both directions may cover the same drill. The preview keeps run lengths in memory so changing the tool does not require another image read.
 
+**Number of colours** counts distinct matched swatches in each cut and across all included drills. For a visual estimate, the preview scans visible drills in reading order. It groups a sample with the first representative that differs by less than 28 in every RGB channel, or starts a new shade. Representatives stay fixed and are shared across cuts. The whole kit counts each shade once even if several cuts use it. This estimates visible colours, so the count can differ from the printed legend.
+
 The translucent overlay uses actual section proportions over the uncropped render. Physical perforations can differ. Similar colours can merge separate symbols into one apparent block and overstate placement opportunities. A shop watermark may interrupt runs. The app saves no analysis or chart and changes no progress, sessions or pace data.
 
 ## Earlier labelled chart research

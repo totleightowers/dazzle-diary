@@ -144,11 +144,11 @@ function sampleWork(w,h,colour,grid=makeGrid(w,h,w,h),palette) {
 
 test('confetti, blocking and the two placement directions measure different things',()=>{
   const stats=(w,h,f)=>placementStats(sampleWork(w,h,f).total);
-  assert.deepEqual(stats(3,3,()=>0),{drills:9,confetti:0,blocking:9,horizontal:9,vertical:9});
-  assert.deepEqual(stats(4,4,(x,y)=>255*((x+y)%2)),{drills:16,confetti:16,blocking:0,horizontal:0,vertical:0});
-  assert.deepEqual(stats(10,2,(_,y)=>255*y),{drills:20,confetti:0,blocking:0,horizontal:18,vertical:0});
-  assert.deepEqual(stats(2,10,x=>255*x),{drills:20,confetti:0,blocking:0,horizontal:0,vertical:18});
-  assert.deepEqual(stats(7,1,x=>x<3?0:255),{drills:7,confetti:3,blocking:0,horizontal:6,vertical:0});
+  assert.deepEqual(stats(3,3,()=>0),{drills:9,colours:1,confetti:0,blocking:9,horizontal:9,vertical:9});
+  assert.deepEqual(stats(4,4,(x,y)=>255*((x+y)%2)),{drills:16,colours:2,confetti:16,blocking:0,horizontal:0,vertical:0});
+  assert.deepEqual(stats(10,2,(_,y)=>255*y),{drills:20,colours:2,confetti:0,blocking:0,horizontal:18,vertical:0});
+  assert.deepEqual(stats(2,10,x=>255*x),{drills:20,colours:2,confetti:0,blocking:0,horizontal:0,vertical:18});
+  assert.deepEqual(stats(7,1,x=>x<3?0:255),{drills:7,colours:2,confetti:3,blocking:0,horizontal:6,vertical:0});
   assert.equal(stats(4,2,()=>0).blocking,0);
   assert.equal(stats(10,1,x=>10*x).confetti,10);
 });
@@ -166,10 +166,10 @@ test('seams split groups, transparent drills break runs, excluded sections contr
   const data=image(12,1,()=>30);
   data[4*9+3]=0;
   const {total,sections}=confettiMap(data,12,1,g).work;
-  assert.deepEqual(placementStats(total),{drills:7,confetti:3,blocking:0,horizontal:3,vertical:0});
+  assert.deepEqual(placementStats(total),{drills:7,colours:1,confetti:3,blocking:0,horizontal:3,vertical:0});
   assert.deepEqual(sections.map(s=>s.drills),[4,0,3]);
   const split=sampleWork(6,1,()=>0,makeGrid(6,1,2,1));
-  assert.deepEqual(placementStats(split.total),{drills:6,confetti:6,blocking:0,horizontal:0,vertical:0});
+  assert.deepEqual(placementStats(split.total),{drills:6,colours:1,confetti:6,blocking:0,horizontal:0,vertical:0});
 });
 
 test('all measures use the same palette rules as neighbouring drills',()=>{
@@ -195,4 +195,31 @@ test('preview uses saved sections, then 10 cm cuts with partial edges, then equa
   assert.equal(previewCuts({width_in:2}),null);
   assert.equal(previewCuts({width_in:900,height_in:900}),null);
   assert.equal(sampleWork(16,16,()=>0,previewCuts({})).sections.length,64);
+});
+
+test('colour counts use distinct matched shades in each cut and across the visible kit',()=>{
+  const palette=['000000','140000','ff0000','00ff00','140000'].map(hex=>({hex}));
+  const grid=makeGrid(8,1,3,1);
+  const samples=image(8,1,x=>[0,20,0,20,255,20,255,0][x]);
+  const {total,sections}=confettiMap(samples,8,1,grid,palette).work;
+  assert.equal(total.colours,3); // The shared red counts once and the unused green never counts.
+  assert.deepEqual(sections.map(s=>s.colours),[2,2,2]);
+  assert.equal(placementStats(total,2).colours,3);
+  assert.equal(placementStats(total,15).colours,3);
+  grid.cells[1]=null;
+  samples[6*4+3]=0;
+  const masked=confettiMap(samples,8,1,grid,palette).work;
+  assert.equal(masked.total.colours,2);
+  assert.deepEqual(masked.sections.map(s=>s.colours),[2,0,1]);
+});
+
+test('visual colour counts tolerate small variations without merging a gradient',()=>{
+  const grid=makeGrid(8,1,4,1);
+  const samples=image(8,1,x=>[0,16,27,28,28,0,255,0][x]);
+  const {total,sections}=confettiMap(samples,8,1,grid).work;
+  assert.equal(total.colours,3);
+  assert.deepEqual(sections.map(s=>s.colours),[2,3]);
+  assert.deepEqual(confettiMap(samples,8,1,grid,[{hex:'000000'},{}]).work,{total,sections});
+  grid.cells.fill(null);
+  assert.equal(confettiMap(samples,8,1,grid).work.total.colours,0);
 });

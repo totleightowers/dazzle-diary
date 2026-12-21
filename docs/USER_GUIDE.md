@@ -920,7 +920,7 @@ Pause and resume the timer from the project. Breaks stay excluded when you leave
 
 Open **Queue** beside Stash and Challenges in My Logbook to shortlist what you might paint next. Choose a **Received, not started** kit and tap **Add to queue**. You can also add or remove it from the painting page.
 
-Use the arrows or drag paintings to change their order. Tap **×** to remove one without changing its status. Tap a cover or title to open the painting, track your work or check **Work left**. The **?** button shows a quick guide.
+Each queue entry shows the drill count, colour count and canvas size when available. An **≈** marks an estimated drill count. Use the arrows or drag paintings to change their order. Tap **×** to remove one without changing its status. Tap a cover or title to open the painting, track your work or check **Work left**. The **?** button shows a quick guide.
 
 Starting work, logging a first session or changing the status takes the painting out of the queue. Returning to **Received, not started** lets you add it again. Restoring a backup appends missing eligible paintings in order.
 
@@ -938,11 +938,12 @@ Open **Confetti preview** on a painting with full-size shop pictures saved on th
 
 **Kit palette** means each drill in the picture is matched to the closest shade in the painting’s saved drill list. Identical swatches count as one shade even if the finishes differ. When two drills match different shades, the preview checks that the colour change is large enough to discount small variations from sparkle or compression. If any swatches are missing or there are fewer than two distinct shades, **Visual estimate** compares colours directly in the picture. A colour count alone won’t enable palette matching. The preview checks the saved list each time you open it.
 
-Choose your multiplacer size from 2 to 15 drills. The preview starts at 3. Tap a measure to see its estimated percentage over the render. Tap a cut for its row, column and all four estimates. Use **Whole kit** to return to the overall figures. **Show grid** toggles the overlay. **Enlarge** helps you see and select small cuts. Drag the enlarged picture to move around.
+Choose your multiplacer size from 2 to 15 drills. The preview starts at 3. Tap a measure to see its percentage or colour count over the render. Tap a cut for its row, column and all five estimates. Use **Whole kit** to return to the overall figures. **Show grid** toggles the overlay. **Enlarge** helps you see and select small cuts. Drag the enlarged picture to move around.
 
 - **Confetti** counts drills in groups of one to three of the same apparent colour, connected along their sides.
 - **Colour blocking** counts drills in groups of nine or more that include a solid 2 × 2 patch. A long single line can be good for multiplacing without being a block.
 - **Horizontal** and **Vertical** show how many drills fit into full loads across rows or down columns, as pictured. For example, a line of seven gives two full loads of three and a spare. Compare directions to decide how to turn your canvas. A drill may fit both directions, so the percentages can overlap.
+- **Number of colours** estimates how many distinct shades you’ll need in each cut. Darker labels mark cuts with more shades. A repeated shade counts once in each cut where it appears and once across the whole kit. The count can differ from the saved palette because the preview only counts shades it detects in visible drills. Changing the multiplacer size leaves the count alone.
 
 The grid follows your saved sections, including excluded areas. Otherwise it estimates 10 × 10 cm cuts from the top left, with shorter cuts at the edges. Perforations can fall in different places. Without usable dimensions the preview uses eight rows and eight columns. A dash marks a cut with no visible drills. Keep the picture and section layout in the same orientation.
 
