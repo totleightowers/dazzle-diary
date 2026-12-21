@@ -6,7 +6,7 @@ export function dimensions(p,rotated=false) {
   return {width:rotated?y:x,height:rotated?x:y,area:x*y};
 }
 
-// Each preview occupies the same square. One unit of SVG space always means
+// Each preview occupies the same square. One percent of its width always means
 // the same length, even when two projects have very different aspect ratios.
 export function compare(items) {
   const sizes=items.map(x=>dimensions(x.project,x.rotated));

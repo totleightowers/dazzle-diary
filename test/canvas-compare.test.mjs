@@ -30,3 +30,45 @@ test('comparison excludes the selected painting and keeps other shapes available
   assert.match(choices,/Winter · Round/);
   assert.doesNotMatch(choices,/Winter · Square/);
 });
+
+test('compare turns the cover with its frame and keeps shop and missing covers to scale',async()=>{
+  const m=await mount();
+  await m.sync();
+  const p=await m.seed({title:'Stella',cover:'own-stella 1.jpg',width_in:10,height_in:20,status:'received'});
+  await m.seed({title:'Unpictured',width_in:10,height_in:10,status:'received'});
+  await m.go('#/compare/'+p.id);
+  assert.ok(m.find('#page-help').hidden);
+  await m.tap('[data-act="pagehelp"]');
+  assert.equal(m.find('#page-help').hidden,false);
+  assert.equal(m.find('.size-canvas img').src,'/covers/own-stella%201.jpg');
+  await m.tap('[data-rotate="0"]');
+  assert.equal(m.find('.size-canvas.rotated img').src,'/covers/own-stella%201.jpg');
+  const search=m.find('#size-query');
+  search.value='Moon Eater';
+  await search.oninput();
+  await m.tap('[data-compare="0"]');
+  const shop=m.all('.size-canvas img')[1];
+  assert.equal(shop.src,m.IMAGE+'?width=600');
+  shop.onerror();
+  assert.equal(m.all('.size-canvas').length,2);
+  assert.equal(m.all('.size-canvas img').length,1);
+  search.value='Unpictured';
+  await search.oninput();
+  await m.tap('[data-compare="0"]');
+  assert.equal(m.all('.size-canvas').length,3);
+  assert.equal(m.all('.size-canvas')[2].querySelector('img'),null);
+});
+
+test('a missing local cover falls back to the linked shop picture',async()=>{
+  const m=await mount();
+  await m.sync();
+  const p=await m.seed({title:'Moon Eater',shop:'dac',dac_handle:'moon-eater',cover:'lost.jpg',
+    width_in:23.6,height_in:30.7,status:'received'});
+  await m.go('#/compare/'+p.id);
+  const img=m.find('.size-canvas img');
+  await img.onerror();
+  assert.equal(img.src,m.IMAGE+'?width=600');
+  img.onerror();
+  assert.equal(m.find('.size-canvas img'),null);
+  assert.ok(m.find('.size-canvas'));
+});

@@ -918,11 +918,11 @@ Pause and resume the timer from the project. Breaks stay excluded when you leave
 
 ## Painting queue
 
-Only paintings marked **Received, not started** can join the queue. On a painting, choose **Add to queue** to put it last, or **Remove from queue** to take it out. These actions keep you on the painting and leave other plans alone.
+Open **Queue** beside Stash and Challenges in My Logbook to shortlist what you might paint next. Choose a **Received, not started** kit and tap **Add to queue**. You can also add or remove it from the painting page.
 
-To manage all your plans, open **Queue** beside Stash and Challenges in My Logbook. Move paintings with the buttons or drag them, then set optional start and finish dates. Set **Queue starts** after any painting already in progress. The schedule only includes queued kits. Changing hours per week here also changes Work left on this device. The stash forecast uses past calendar months. Each painting takes whole calendar days in this scenario. Missing pace makes later dates unknown.
+Use the arrows or drag paintings to change their order. Tap **×** to remove one without changing its status. Tap a cover or title to open the painting, track your work or check **Work left**. The **?** button shows a quick guide.
 
-Changing the status removes the painting from the queue. **Start now** marks it Started and removes its plan, as does logging the first session. Removing a plan by hand leaves the status alone. Returning to **Received, not started** lets you add the painting again. Challenge dates and results still follow actual activity. Restoring a backup appends missing plans in order, skipping paintings with any other status.
+Starting work, logging a first session or changing the status takes the painting out of the queue. Returning to **Received, not started** lets you add it again. Restoring a backup appends missing eligible paintings in order.
 
 ## Share a catalogue
 
@@ -930,7 +930,7 @@ Choose **Share catalogue** beside the number of results in My Logbook. Active fi
 
 ## Compare sizes
 
-Open Compare sizes from Browse results or a project. Search your logbook and downloaded shop catalogues, select up to four paintings and rotate individual outlines. Areas are relative to the first known size. Unknown dimensions have no outline. Reported size can include margins and may differ from the painted area. All outlines share one proportional scale. A selected painting leaves the search results until you remove it from the comparison. Other variants remain available. Rotation and selection last only for this view.
+Open Compare sizes from Browse results or a project. Search your logbook and downloaded shop catalogues, select up to four paintings and rotate individual previews. The outline shows the canvas size. A softened cover or shop picture appears inside when available. Tap **?** for help. Areas are relative to the first known size. Unknown dimensions have no outline. Reported size can include margins and may differ from the painted area. All outlines share one proportional scale. A selected painting leaves the search results until you remove it from the comparison. Other variants remain available. Rotation and selection last only for this view.
 
 ## Confetti preview
 
