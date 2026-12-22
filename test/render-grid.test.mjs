@@ -293,3 +293,65 @@ test('a regular stripe pattern does not alias with the quantity sample',()=>{
   assert.equal(map.work.total.confetti,0);
   assert.equal(placementStats(map.work.total,4).vertical,8192);
 });
+
+test('a sparkle near a swatch boundary is not another shade or a patch of confetti',()=>{
+  const grid=makeGrid(7,7,7,7);
+  const palette=[{code:'A',hex:'646464'},{code:'B',hex:'707070'}];
+  const samples=image(7,7,(x,y)=>x===3 && y===3?108:101);
+  for (let i=0;i<samples.length;i+=4) samples[i+1]=samples[i+2]=samples[i];
+  const original=samples.slice();
+  const result=confettiMap(samples,7,7,grid,palette);
+  assert.deepEqual(samples,original);
+  assert.equal(result.work.total.confetti,0);
+  assert.equal(result.work.total.blocking,49);
+  assert.equal(result.work.sections[0].colours,1);
+  assert.equal(result.work.total.colours,2);
+});
+
+test('a continuous patch votes for one shade even where two samples cannot be averaged',()=>{
+  const palette=[{hex:'000000'},{hex:'140000'}];
+  const map=confettiMap(image(2,1,x=>x?11:9),2,1,makeGrid(2,1,2,1),palette);
+  assert.equal(map.changes,0);
+  assert.equal(map.work.sections[0].colours,1);
+  assert.equal(map.work.matched,2);
+});
+
+test('isolated drills, pairs and triples keep their own shades even in a cut full of one colour',()=>{
+  const grid=makeGrid(10,10,10,10);
+  const marks=new Map([[11,8],[33,16],[34,16],[65,100],[66,100],[67,100]]);
+  const palette=['000000','090000','100000','640000'].map(hex=>({hex}));
+  const data=image(10,10,(x,y)=>marks.get(10*y+x)||0);
+  for (const list of [palette,palette.slice().reverse()]) {
+    const {work}=confettiMap(data,10,10,grid,list);
+    assert.equal(work.total.confetti,6);
+    assert.equal(work.total.blocking,94);
+    assert.equal(work.sections[0].colours,4);
+  }
+});
+
+test('glare filtering cannot borrow drills across a cut, excluded area or transparent gap',()=>{
+  const palette=[{hex:'000000'},{hex:'140000'}];
+  const grid=makeGrid(4,3,2,3);
+  const data=image(4,3,(x,y)=>x<2?7:12);
+  for (let i=0;i<12;i++) if (i%4>=2 && i!==6) data[i*4+3]=0;
+  const read=()=>confettiMap(data,4,3,grid,palette).work;
+  assert.equal(read().matched,2);
+  grid.cells[0]=null;
+  assert.deepEqual(read().sections.map(s=>s.colours),[0,1]);
+  assert.equal(read().total.drills,1);
+});
+
+test('quantity fitting can hide a contrasting isolated drill under one match',()=>{
+  const palette=[{hex:'002020',count:97},{hex:'3c2020',count:3}];
+  const data=image(10,10,(x,y)=>y===0 && x<3?69:33);
+  for (let i=0;i<data.length;i+=4) data[i+1]=data[i+2]=32;
+  data[4*44+1]+=25;
+  // Opposing small shifts have the same channel spread as a strong
+  // contrast, but neither channel has moved enough to split this block.
+  data[4*77+1]+=12;
+  data[4*77+2]-=13;
+  const map=confettiMap(data,10,10,makeGrid(10,10,10,10),palette);
+  assert.ok(map.fitted);
+  assert.equal(map.work.total.confetti,4);
+  assert.equal(map.work.sections[0].colours,2);
+});

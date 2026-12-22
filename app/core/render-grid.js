@@ -194,21 +194,57 @@ function fitShades(rgba, palette, colours) {
   return best;
 }
 
+function nearSwatch(rgba, k, c) {
+  return (rgba[k]-(c>>16))**2+(rgba[k+1]-((c>>8)&255))**2+(rgba[k+2]-(c&255))**2<=5*5;
+}
+
+// Facets can shift all three channels together. Average only very similar
+// neighbours, within this cut, and always read from the original samples.
+// A lone contrasting drill needs no neighbours to keep its colour.
+function reduceGlare(rgba, cols, region, shades, palette, bias) {
+  const result=new Uint8ClampedArray(rgba);
+  for (let i=0;i<region.length;i++) {
+    const cut=region[i], k=4*i, x=i%cols;
+    const r=rgba[k], g=rgba[k+1], b=rgba[k+2];
+    if (cut<0) continue;
+    shades[i]=palette[nearestIndex(rgba,k,palette,bias)];
+    if (nearSwatch(rgba,k,shades[i])) continue;
+    let red=r, green=g, blue=b, count=1;
+    for (let y=-1;y<=1;y++) for (let dx=-1;dx<=1;dx++) {
+      const j=i+y*cols+dx;
+      if (j===i || x+dx<0 || x+dx>=cols || region[j]!==cut) continue;
+      const a=4*j;
+      const dr=rgba[a]-r, dg=rgba[a+1]-g, db=rgba[a+2]-b;
+      if (dr*dr+dg*dg+db*db>18*18 || Math.max(dr,dg,db)-Math.min(dr,dg,db)>8) continue;
+      red+=rgba[a]; green+=rgba[a+1]; blue+=rgba[a+2];
+      count++;
+    }
+    if (count>=3) {
+      result[k]=red/count; result[k+1]=green/count; result[k+2]=blue/count;
+      if (result[k]!==r || result[k+1]!==g || result[k+2]!==b)
+        shades[i]=palette[nearestIndex(result,k,palette,bias)];
+    }
+  }
+  return result;
+}
+
 // Sparkle or compression can move nearly identical samples either side of
 // the midpoint between two shades. For subtle changes, require the samples
 // to span at least half the gap in the direction of the matched colours.
 function changed(rgba, shades, i, j, fitted) {
-  if (shades && shades[i]===shades[j]) return false;
   const x=4*i, y=4*j;
   const dr=rgba[x]-rgba[y], dg=rgba[x+1]-rgba[y+1], db=rgba[x+2]-rgba[y+2];
   const delta=Math.max(Math.abs(dr),Math.abs(dg),Math.abs(db));
+  // Quantity fitting can map two genuinely different colours to one
+  // swatch. A large change in channel balance survives a brightness shift.
+  if (shades && shades[i]===shades[j])
+    return fitted && delta>=20 && Math.max(dr,dg,db)-Math.min(dr,dg,db)>=20;
   if (delta>=(fitted?23:28)) return true;
   if (!shades) return false;
   const a=shades[i], b=shades[j];
   // A shifted boundary can split a uniform patch under small highlights.
-  // Preserve close, exact swatches even below the render noise threshold.
-  if (fitted && delta<13) return a===((rgba[x]<<16)|(rgba[x+1]<<8)|rgba[x+2]) &&
-    b===((rgba[y]<<16)|(rgba[y+1]<<8)|rgba[y+2]);
+  // Closely matched samples still have to span half the swatch gap.
+  if (fitted && delta<13 && !(nearSwatch(rgba,x,a) && nearSwatch(rgba,y,b))) return false;
   const r=(a>>16)-(b>>16), g=((a>>8)&255)-((b>>8)&255), blue=(a&255)-(b&255);
   return 2*(dr*r+dg*g+db*blue) >= r*r+g*g+blue*blue;
 }
@@ -247,11 +283,10 @@ function workMap(rgba, shades, region, cols, count, kitCount, fitted) {
   const seen=sections.map(()=>new Set()), all=new Set();
   if (shades) for (let i=0; i<n; i++) {
     if (region[i]<0) continue;
-    seen[region[i]].add(shades[i]);
     all.add(shades[i]);
   }
   total.colours=kitCount || all.size;
-  sections.forEach((section,i)=>{section.colours=seen[i].size;});
+  const votes=new Map();
   // Flood from a fixed sample as well as checking the immediate neighbour.
   // This prevents a slow gradient joining two very different colours.
   for (let start=0; start<n; start++) {
@@ -274,6 +309,27 @@ function workMap(rgba, shades, region, cols, count, kitCount, fitted) {
       if (i>=cols) visit(i,i-cols);
       if (i+cols<n) visit(i,i+cols);
     }
+    // Within a visually continuous patch, don't count every flicker
+    // across a palette boundary as another colour. Exact matches always
+    // count, and a one-drill patch gets its own vote like any other.
+    if (shades) {
+      votes.clear();
+      let best=0, winner=0, exact=false;
+      for (let k=0;k<area;k++) {
+        const i=queue[k], c=shades[i], offset=4*i;
+        if (c===((rgba[offset]<<16)|(rgba[offset+1]<<8)|rgba[offset+2])) {
+          seen[cut].add(c);
+          exact=true;
+        }
+        const support=(votes.get(c)||0)+1;
+        votes.set(c,support);
+        if (support>best || (support===best && c<winner)) {
+          best=support;
+          winner=c;
+        }
+      }
+      if (!exact) seen[cut].add(winner);
+    }
     let square=false;
     for (let k=0;area>=9 && k<area && !square;k++) {
       const i=queue[k];
@@ -285,6 +341,7 @@ function workMap(rgba, shades, region, cols, count, kitCount, fitted) {
     if (area<=3) s.confetti+=area;
     if (area>=9 && square) s.blocking+=area;
   }
+  sections.forEach((section,i)=>{section.colours=seen[i].size;});
   function record(runs,length) {
     if (length>=2) runs.set(length,(runs.get(length)||0)+1);
   }
@@ -349,10 +406,12 @@ export function confettiMap(rgba, cols, rows, grid, colours, project={}) {
     for (let x=0;x<cols;x++,i++) {
       const index=row*shape.cols+bucket(x,cols,shape.cols,grid?.width,grid?.stepX);
       region[i]=grid?.cells[index]===null || rgba[4*i+3]<255 ? -1 : index;
-      if (shades && region[i]>=0) shades[i]=palette[nearestIndex(rgba,4*i,palette,bias)];
-      if (x) compare(i,i-1);
-      if (y) compare(i,i-cols);
     }
+  }
+  if (shades) rgba=reduceGlare(rgba,cols,region,shades,palette,bias);
+  for (let i=0;i<region.length;i++) {
+    if (i%cols) compare(i,i-1);
+    if (i>=cols) compare(i,i-cols);
   }
   const work=workMap(rgba,shades,region,cols,sections.length,kitCount,!!bias);
   return {pairs,changes,sections,work,kitCount,missingSwatches,fitted:!!bias,paletteSize:palette?.length || 0,cols:shape.cols,rows:shape.rows,

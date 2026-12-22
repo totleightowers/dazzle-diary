@@ -918,11 +918,11 @@ Pause and resume the timer from the project. Breaks stay excluded when you leave
 
 ## Painting queue
 
-Open **Queue** beside Stash and Challenges in My Logbook to shortlist what you might paint next. Choose a **Received, not started** kit and tap **Add to queue**. You can also add or remove it from the painting page.
+Open **Queue** beside Stash and Challenges in My Logbook to shortlist what you might paint next. Choose a **Not received** or **Received, not started** kit and tap **Add to queue**. You can also add or remove it from the painting page.
 
 Each queue entry shows the drill count, colour count and canvas size when available. An **≈** marks an estimated drill count. Use the arrows or drag paintings to change their order. Tap **×** to remove one without changing its status. Tap a cover or title to open the painting, track your work or check **Work left**. The **?** button shows a quick guide.
 
-Starting work, logging a first session or changing the status takes the painting out of the queue. Returning to **Received, not started** lets you add it again. Restoring a backup appends missing eligible paintings in order.
+Kits on the way show **Not received**. Marking one received keeps its place. Starting work, logging a first session or switching to any other status takes it out of the queue. Restoring a backup appends missing eligible paintings in order.
 
 ## Share a catalogue
 
@@ -943,6 +943,8 @@ Confetti preview requires at least two distinct saved swatches. The app skips ki
 **+ quantities** means the preview used the saved amounts of each colour to refine the matches. A shop picture can make two shades look alike. When one shade appears far more often than expected, the preview checks whether some drills fit another shade almost as well. It keeps exact swatch matches. If the quantities are missing or don’t fit the detected grid, the preview uses swatches alone.
 
 Tap **?** in the top right to see what the selected measure means and how to read the map. Expand **How estimates work** for the drill grid and cut layout. Close help with **×**, a tap outside or Back. Your selected cut, zoom and multiplacer size stay in place.
+
+The preview filters small reflections using similar neighbouring drills in the same cut. A single contrasting drill can still count as confetti. When a continuous patch flickers between close shades, the colour count uses its exact matches or the most common match. Check the printed symbols if you need an exact list for a cut.
 
 Choose your multiplacer size from 2 to 15 drills. The preview starts at 3. Tap a measure to see its percentage or colour count over the render. Tap a cut for its row, column and all five estimates. Use **Whole kit** to return to the overall figures. **Show grid** toggles the overlay. **Enlarge** helps you see and select small cuts. Drag the enlarged picture to move around.
 

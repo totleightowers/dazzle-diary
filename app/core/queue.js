@@ -1,6 +1,6 @@
 import { currentProject } from './ownership.js';
 import { finishDate } from './pace.js';
-export const available = p => currentProject(p)?.status === 'received' && !(Number(p.progress)>0);
+export const available = p => ['notReceived','received'].includes(currentProject(p)?.status) && !(Number(p.progress)>0);
 const date = d => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) ? d : '';
 
 export function mergeQueue(list,incoming,ids) {

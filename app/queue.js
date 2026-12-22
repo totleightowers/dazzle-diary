@@ -11,7 +11,7 @@ export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText},refre
     ${choices.length?`<div class="queue-add">
       <select class="fld" id="queue-kit" aria-label="Choose a painting">
         <option value="">Choose a kit</option>
-        ${choices.map(p=>`<option value="${p.id}">${h(p.title)}${p.artist?' · '+h(p.artist):''}</option>`).join('')}
+        ${choices.map(p=>`<option value="${p.id}">${h(p.title)}${p.status==='notReceived'?' · Not received':''}${p.artist?' · '+h(p.artist):''}</option>`).join('')}
       </select>
       <button class="btn primary" id="queue-add" disabled>Add to queue</button>
     </div>`:''}
@@ -25,7 +25,7 @@ export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText},refre
           <button class="queue-open" data-go="#/p/${p.id}">
             <span class="tnum">${i+1}</span>${thumb(p)}
             <span><strong>${h(p.title)}</strong>${p.artist?`<small>${h(p.artist)}</small>`:''}
-              <small class="queue-facts tnum">${drillFacts(p)}${p.width_in && p.height_in ? `<span>${h(sizeText(p))}</span>` : ''}</small>
+              <small class="queue-facts tnum">${p.status==='notReceived'?'<span>Not received</span>':''}${drillFacts(p)}${p.width_in && p.height_in ? `<span>${h(sizeText(p))}</span>` : ''}</small>
             </span>
           </button>
           <div class="queue-actions">
@@ -34,7 +34,7 @@ export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText},refre
             ${step(0,`Remove ${p.title} from queue`,'close')}
           </div>
         </div>`;
-      }).join('')||'<p>Your queue is empty. Add a painting marked “Received, not started”.</p>'}
+      }).join('')||'<p>Your queue is empty. Add a kit marked “Not received” or “Received, not started”.</p>'}
     </div>
   </div></div>`;
   let busy=false;

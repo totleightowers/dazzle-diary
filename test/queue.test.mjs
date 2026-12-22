@@ -64,12 +64,12 @@ for (const width of [320,1028]) {
   });
 }
 
-test('only Received, not started can be queued and any change removes just that plan',async()=>{
+test('leaving either waiting status removes just that plan',async()=>{
   const m=await mount();
   const a=await m.seed({title:'First',status:'received'});
   const b=await m.seed({title:'Last',status:'received'});
   const plans=[{id:a.id,earliest:'',deadline:'2027-02-11'},{id:b.id,earliest:'2027-03-01',deadline:''}];
-  const changes=ALL_STATUSES.filter(x=>x!=='received').map(status=>({status}));
+  const changes=ALL_STATUSES.filter(x=>!['received','notReceived'].includes(x)).map(status=>({status}));
   for (const body of [...changes,{sold_price:0},{progress:100}]) {
     const p=await m.seed({title:'Leaving '+JSON.stringify(body),status:'received'});
     const stale=[plans[0],{id:p.id},plans[1]];
@@ -128,12 +128,12 @@ test('starting from the painting page, a first session and a new hold all remove
   assert.deepEqual(await db.get('meta','queue'),[]);
 });
 
-test('the queue picker lists only received, unstarted paintings',async()=>{
+test('the queue picker lists only unstarted kits, including orders still on the way',async()=>{
   const m=await mount();
   for (const status of ALL_STATUSES) await m.seed({title:'Choice '+status,status});
   await m.go('#/queue');
   const options=m.all('#queue-kit option').map(x=>x.textContent).filter(t=>t.startsWith('Choice '));
-  assert.deepEqual(options,['Choice received']);
+  assert.deepEqual(options,['Choice notReceived · Not received','Choice received']);
 });
 
 test('restoring a plan from before starting or leaving the stash cannot rewind a painting',async()=>{
@@ -196,4 +196,42 @@ test('queue rows show stash counts and centimetres, mark estimates and omit miss
   assert.deepEqual(facts(0),['66,304 drills','56 colours','55.88 × 73.66 cm']);
   assert.deepEqual(facts(1),['≈10,400 drills','25.4 × 25.4 cm']);
   assert.deepEqual(facts(2),[]);
+});
+
+test('a kit on order keeps its place through delivery, corrections and stale restores',async()=>{
+  const m=await mount({width:320});
+  await m.api('/queue',{method:'PUT',body:{items:[]}});
+  const p=await m.seed({title:'On the way',status:'notReceived'});
+  const next=await m.seed({title:'Next',status:'received'});
+  await m.go('#/p/'+p.id);
+  await m.tap('#queue-membership');
+  assert.equal(m.find('#queue-membership').textContent,'Remove from queue');
+  assert.equal(m.find('[data-act="starttimer"]'),null);
+  await m.api('/queue/'+next.id,{method:'PUT'});
+  await m.go('#/queue');
+  assert.match(m.find('.queue-open').textContent,/Not received/);
+  const list=await m.api('/queue');
+  assert.deepEqual(list.map(x=>x.id),[p.id,next.id]);
+  const stale={projects:[{id:999,title:'On the way',status:'notReceived'}],queue:[{id:999}]};
+  for (const status of ['received','notReceived','received']) {
+    await m.api('/projects/'+p.id,{method:'PATCH',body:{status}});
+    assert.deepEqual(await m.api('/queue'),list);
+  }
+  await m.api('/restore',{method:'POST',body:stale});
+  assert.equal((await m.api('/projects/'+p.id)).status,'received');
+  assert.deepEqual(await m.api('/queue'),list);
+  await m.api('/projects/'+p.id,{method:'PATCH',body:{status:'started'}});
+  await m.api('/restore',{method:'POST',body:stale});
+  assert.equal((await m.api('/projects/'+p.id)).status,'started');
+  assert.deepEqual(await m.api('/queue'),list.slice(1));
+});
+
+test('restoring a queued order remaps its project and keeps the status',async()=>{
+  const m=await mount();
+  await m.api('/queue',{method:'PUT',body:{items:[]}});
+  const body={projects:[{id:77,title:'In transit',status:'notReceived'}],queue:[{id:77}]};
+  await m.api('/restore',{method:'POST',body});
+  const kit=(await m.api('/projects')).find(p=>p.title==='In transit');
+  assert.equal(kit.status,'notReceived');
+  assert.deepEqual((await m.api('/queue')).map(x=>x.id),[kit.id]);
 });
