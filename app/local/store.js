@@ -1167,7 +1167,7 @@ export async function localApi(path, opts = {}) {
     const id = Number(member[1]);
     return eligibleQueue([id], (items, rows) => {
       if (m === 'DELETE') return items.filter(entry => entry.id !== id);
-      if (!available(rows.get(id))) throw new Error('Only paintings marked “Received, not started” can be queued.');
+      if (!available(rows.get(id))) throw new Error('Only unstarted kits marked “Not received” or “Received, not started” can be queued.');
       if (items.some(entry => entry.id === id)) return items;
       return [...items, { id, earliest: '', deadline: '' }];
     });
@@ -1367,7 +1367,7 @@ export async function localApi(path, opts = {}) {
         throw new Error('Stop or discard the current session before changing this status.');
       row.updated_at = nowIso();
       await idb.put('projects', row);
-      if (row.status !== wasStatus) await removeFromQueue(id);
+      if (!available(row) && (row.status !== wasStatus || row.progress !== was)) await removeFromQueue(id);
       if ('progress' in body || row.progress !== was) await recordProgress(id, was, row.progress, row.drills);
       return withPhotos(row);
     }
@@ -1727,7 +1727,8 @@ export async function localApi(path, opts = {}) {
             if (row.tags.length === (mine.tags || []).length) delete row.tags;
           }
           // A plan from an earlier backup must not rewind work and requeue it.
-          if (available(row) && ['started','onHold','completed','abandoned'].includes(mine.status))
+          if (available(row) && (['started','onHold','completed','abandoned'].includes(mine.status) ||
+              (mine.status==='received' && row.status==='notReceived')))
             delete row.status;
           // A stale backup must not bring a transferred kit back into the stash.
           if (isTransfer(mine.status)) {

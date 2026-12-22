@@ -304,7 +304,7 @@ Older records are interpreted when read. A sale price without an explicit owners
 
 ## Painting queue
 
-A restore keeps the current order and deadlines and appends missing plans using the restored project IDs. Only paintings marked **Received, not started** qualify. An older **Received, not started** entry cannot move a locally started, held, completed, abandoned, gifted or destashed painting back into the queue.
+A restore keeps the current order and deadlines and appends missing plans using the restored project IDs. Kits marked **Not received** or **Received, not started** with no progress qualify. An older order cannot undo receipt. A waiting kit in a backup cannot move a locally started, held, completed, abandoned, gifted or destashed painting back into the queue.
 
 ## Existing-project merge rules
 

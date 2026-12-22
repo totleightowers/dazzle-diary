@@ -1167,6 +1167,8 @@ select.fld {
 .queue-open small {display:block;color:var(--ink-mid);margin-top:3px}
 .queue-open .queue-facts {display:flex;flex-wrap:wrap;gap:2px 12px}
 .queue-open .queue-facts:empty {display:none}
+.queue-open .queue-challenges {display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:6px}
+.queue-challenges .tag {font-size:13px;max-width:100%}
 .queue-actions {margin-left:auto}
 .queue-actions button:disabled {opacity:.3}
 .queue-actions [data-step="-1"] svg {transform:rotate(-90deg)}

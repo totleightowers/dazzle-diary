@@ -1394,8 +1394,8 @@ function paintChallenges() {
    idea of fun. The draft lives here rather than in the page, so every tap can
    repaint the screen without losing what has been put together. */
 route(/^#\/queue$/, async ()=>showQueue($out,
-  helpBar('Painting queue','#/', 'Choose a “Received, not started” painting. Use the arrows to reorder or × to remove it. Tap the painting to track your work. Starting it takes it out of the queue.'),
-  {h,thumb,svg,drillFacts,sizeText},render,toast));
+  helpBar('Painting queue','#/', 'Choose a “Not received” or “Received, not started” kit. Use the arrows to reorder or × to remove it. Marking it received keeps its place. Starting it removes it.'),
+  {h,thumb,svg,drillFacts,sizeText,today,dateText},render,toast));
 
 route(/^#\/catalogue-export$/, async ()=>{
   [S.projects,S.tags]=await Promise.all([api('/projects'),api('/tags')]);
