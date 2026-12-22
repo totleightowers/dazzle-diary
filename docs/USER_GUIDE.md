@@ -922,6 +922,8 @@ Open **Queue** beside Stash and Challenges in My Logbook to shortlist what you m
 
 Each queue entry shows the drill count, colour count and canvas size when available. An **≈** marks an estimated drill count. Use the arrows or drag paintings to change their order. Tap **×** to remove one without changing its status. Tap a cover or title to open the painting, track your work or check **Work left**. The **?** button shows a quick guide.
 
+**Eligible for** lists each challenge where this painting appears under **Eligible**, including kits you picked by hand. Future challenges show their start date. **Ended** and **Complete** flag past dates and goals already met. With no matches, the row stays compact.
+
 Kits on the way show **Not received**. Marking one received keeps its place. Starting work, logging a first session or switching to any other status takes it out of the queue. Restoring a backup appends missing eligible paintings in order.
 
 ## Share a catalogue

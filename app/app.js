@@ -1395,7 +1395,7 @@ function paintChallenges() {
    repaint the screen without losing what has been put together. */
 route(/^#\/queue$/, async ()=>showQueue($out,
   helpBar('Painting queue','#/', 'Choose a “Not received” or “Received, not started” kit. Use the arrows to reorder or × to remove it. Marking it received keeps its place. Starting it removes it.'),
-  {h,thumb,svg,drillFacts,sizeText},render,toast));
+  {h,thumb,svg,drillFacts,sizeText,today,dateText},render,toast));
 
 route(/^#\/catalogue-export$/, async ()=>{
   [S.projects,S.tags]=await Promise.all([api('/projects'),api('/tags')]);

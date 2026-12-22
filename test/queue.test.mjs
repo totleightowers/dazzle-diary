@@ -235,3 +235,25 @@ test('restoring a queued order remaps its project and keeps the status',async()=
   assert.equal(kit.status,'notReceived');
   assert.deepEqual((await m.api('/queue')).map(x=>x.id),[kit.id]);
 });
+
+test('queue cards show exactly the eligible challenges, including manual picks and dates',async()=>{
+  const m=await mount({width:320});
+  const a=await m.seed({title:'Match',artist:'Artist A',status:'notReceived'});
+  const b=await m.seed({title:'Hand-picked',artist:'Artist B',status:'received'});
+  const c=await m.seed({title:'No match',artist:'Artist C',status:'received'});
+  await m.api('/queue',{method:'PUT',body:{items:[a,b,c]}});
+  const save=body=>m.api('/challenges',{method:'POST',body});
+  const artist=await save({name:'Artist picks',groups:[{conds:[{f:'artist',vals:['Artist A']}]}]});
+  const manual=await save({name:'Selected kits',picks:[a.id,b.id],from:'2099-10-01'});
+  await save({name:'Old challenge',picks:[a.id],to:'2000-01-01'});
+  await m.go('#/queue');
+  const badges=i=>m.all(`[data-place="${i}"] .queue-challenges .tag`).map(e=>e.textContent);
+  assert.deepEqual(badges(0),['Artist picks','Selected kits · From 01 Oct 2099','Old challenge · Ended']);
+  assert.deepEqual(badges(1),['Selected kits · From 01 Oct 2099']);
+  assert.equal(m.find('[data-place="2"] .queue-challenges'),null);
+  await m.api('/challenges/'+manual.id,{method:'DELETE'});
+  await m.api('/challenges/'+artist.id,{method:'PATCH',body:{name:'Updated',picks:[b.id]}});
+  await m.go('#/queue');
+  assert.deepEqual(badges(0),['Old challenge · Ended']);
+  assert.deepEqual(badges(1),['Updated']);
+});

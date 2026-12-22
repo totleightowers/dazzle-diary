@@ -1,9 +1,20 @@
 import {api} from './api.js';
 import {available} from './core/queue.js';
 
-export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText},refresh,toast) {
-  const [list,projects]=await Promise.all([api('/queue'),api('/projects')]);
+export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText,today,dateText},refresh,toast) {
+  const [list,projects,challenges]=await Promise.all([api('/queue'),api('/projects'),api('/challenges')]);
   const queued=new Set(list.map(item=>item.id));
+  // Use the Challenges screen's result, including manual picks and stash-wide rankings.
+  const day=today(), matches=new Map();
+  for (const c of challenges) {
+    const note=c.complete?'Complete':c.to && c.to<day?'Ended':c.from>day?'From '+dateText(c.from):'';
+    const label=note?c.name+' · '+note:c.name;
+    for (const id of c.sections.eligible) {
+      if (!queued.has(id)) continue;
+      if (!matches.has(id)) matches.set(id,[]);
+      matches.get(id).push(label);
+    }
+  }
   const choices=projects.filter(p=>available(p) && !queued.has(p.id))
     .sort((a,b)=>(a.title||'').localeCompare(b.title||''));
   const byId=new Map(projects.map(p=>[p.id,p]));
@@ -17,7 +28,7 @@ export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText},refre
     </div>`:''}
     <div id="queue-rows">
       ${list.map(({id},i)=>{
-        const p=byId.get(id);
+        const p=byId.get(id), names=matches.get(id);
         if (!p) return '';
         const step=(n,label,icon,disabled=false)=>`<button class="iconbtn" data-step="${n}"
           aria-label="${h(label)}" title="${h(label)}" ${disabled?'disabled':''}>${svg(icon)}</button>`;
@@ -26,6 +37,7 @@ export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText},refre
             <span class="tnum">${i+1}</span>${thumb(p)}
             <span><strong>${h(p.title)}</strong>${p.artist?`<small>${h(p.artist)}</small>`:''}
               <small class="queue-facts tnum">${p.status==='notReceived'?'<span>Not received</span>':''}${drillFacts(p)}${p.width_in && p.height_in ? `<span>${h(sizeText(p))}</span>` : ''}</small>
+              ${names?`<small class="queue-challenges">Eligible for ${names.map(name=>`<span class="tag">${h(name)}</span>`).join(' ')}</small>`:''}
             </span>
           </button>
           <div class="queue-actions">
