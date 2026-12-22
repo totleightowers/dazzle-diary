@@ -449,6 +449,8 @@ A project can have:
 
 Dazzle presents both in one full-screen gallery.
 
+The logbook and queue make smaller cover previews on your device as you scroll. The first time you see a cover it may take a moment to appear. Android can clear these previews to free space. Your original pictures and backups are unchanged.
+
 Shopify/DAC pictures open at their original resolution in the full-screen
 viewer, including previews opened before adding a kit. Zoom renders the image
 at the enlarged size so the source's small details remain visible.

@@ -160,7 +160,7 @@ test('queue shows a shortlist, hides help and preserves old plans when reordered
   const plan={id:a.id,earliest:'2027-01-01',deadline:'2027-03-15'};
   await m.api('/queue',{method:'PUT',body:{items:[plan]}});
   await m.go('#/queue');
-  assert.equal(m.find('.queue-open img').getAttribute('src'),'/covers/stella.jpg');
+  assert.equal(m.find('.queue-open img').getAttribute('src'),'/covers/stella.jpg?thumb=1');
   assert.match(m.find('.queue-open').textContent,/Geneva Bowers/);
   for (const selector of ['#queue-week','#queue-start','[data-plan]','[data-start-kit]']) assert.equal(m.find(selector),null);
   assert.doesNotMatch(m.text(),/Finish date unknown|Earliest start|Finish by/);

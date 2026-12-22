@@ -451,7 +451,7 @@ const S = {
   // the logbook's own filters, beside the status chips and the search box
   lb: freshLogbookFilters(),
   projects: [],
-  meta: null,
+  hasCatalogue: false,
   importPreview: null,
   fromCatalogue: null,
   chooserFor: null,
@@ -479,9 +479,9 @@ const swatch = (c) => `
     <span class="tnum">${h(c.code)}</span></button>`;
 
 const thumb = (p, cls = '') => {
-  const src = p.cover ? `/covers/${encodeURIComponent(p.cover)}` : null;
+  const src = p.cover ? `/covers/${encodeURIComponent(p.cover)}${isStandalone() ? '?thumb=1' : ''}` : null;
   return `<div class="thumb ${cls}" style="background:${stVar(p.status)}">${
-    src ? `<img src="${h(src)}" alt="" loading="lazy">` : ''}</div>`;
+    src ? `<img src="${h(src)}" alt="" loading="lazy" decoding="async">` : ''}</div>`;
 };
 
 const drillFacts = (p) => `${p.drills ? `<span>${p.drills_estimated ? '≈' : ''}${num(p.drills)} drills</span>` : ''}${
@@ -642,7 +642,7 @@ async function render() {
   /* On a tablet the logbook is always there on the left, whatever is open on
      the right — that is the whole point of the mode. */
   if (two) {
-    try { await loadLogbook(); } catch { /* the right pane still works */ }
+    try { await loadLogbook(); } catch { sideData = null; /* the right pane still works */ }
     if (hash === '#/' || hash === '') {
       $out.innerHTML = `<div class="screen reading"><div class="scroll pad"><div class="empty">
         ${svg('gem', 40, 1.3)}<h2>Pick a project</h2>
@@ -673,13 +673,19 @@ async function render() {
 }
 
 /* ==================================================================== #/ */
+// In two-pane mode the queue can reuse the data just read for its neighbour.
+let sideData = null;
 async function loadLogbook() {
-  S.tags = await api('/tags');
-  S.timer = await api('/timer');
-  const [projects, meta, challenges] = await Promise.all([api('/projects'), api('/state'),
-    S.mode === 'challenges' ? api('/challenges') : null]);
-  S.projects = projects; S.meta = meta;
+  const [projects, shops, challenges, tags, timer] = await Promise.all([
+    api('/projects'), api('/shops'), S.mode === 'challenges' ? api('/challenges') : null,
+    api('/tags'), api('/timer')
+  ]);
+  S.projects = projects;
+  S.hasCatalogue = shops.some(shop => shop.kits);
+  S.tags = tags;
+  S.timer = timer;
   if (challenges) S.challenges = challenges;
+  sideData = { projects, challenges };
   paintLogbook();
 }
 route(/^#\/$/, loadLogbook);
@@ -841,7 +847,6 @@ function wirePull(surface, scroller = surface) {
         if (j.message) show(44, j.message);
         await sleep(250);
       }
-      S.meta = await api('/state');
       toast('Catalogues updated');
     } catch (err) {
       toast(err.message);
@@ -1149,11 +1154,12 @@ function paintLogbook() {
   const groups = logbookGroups();
   const showEmpty = S.filter === 'all' && !S.q.trim() && !lbActive();
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
-  const counts = S.meta?.counts || {};
+  const counts = {};
+  for (const p of S.projects) counts[p.status] = (counts[p.status] || 0) + 1;
   const chips = [{ k: 'all', label: 'All', n: S.projects.length }]
     .concat(ORDER.map((k) => ({ k, label: STATUS[k].short, n: counts[k] || 0 })));
 
-  const needsCatalogue = !S.meta?.catalogue?.kits;
+  const needsCatalogue = !S.hasCatalogue;
   const empty = !S.projects.length;
 
   $list.innerHTML = `
@@ -1395,7 +1401,7 @@ function paintChallenges() {
    repaint the screen without losing what has been put together. */
 route(/^#\/queue$/, async ()=>showQueue($out,
   helpBar('Painting queue','#/', 'Choose a “Not received” or “Received, not started” kit. Use the arrows to reorder or × to remove it. Marking it received keeps its place. Starting it removes it.'),
-  {h,thumb,svg,drillFacts,sizeText,today,dateText},render,toast));
+  {h,thumb,svg,drillFacts,sizeText,today,dateText},render,toast,$list !== $out ? sideData : null));
 
 route(/^#\/catalogue-export$/, async ()=>{
   [S.projects,S.tags]=await Promise.all([api('/projects'),api('/tags')]);
@@ -4487,7 +4493,6 @@ document.addEventListener('pointerup', async () => {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch)
     });
     Object.assign(project, saved);
-    S.meta = await api('/state');
     paintLogbook();
     const dateKeys = Object.keys(patch).filter((k) => k.startsWith('date_'));
     const filled = dateKeys.filter((k) => patch[k]).length;
@@ -5387,7 +5392,8 @@ async function watchPalettes(jobId) {
 
 async function catchUpCovers() {
   try {
-    const { candidates } = await api('/projects/upgrade-covers');
+    const candidates = sideData ? sideData.projects.filter(p => p.pics_small).length
+      : (await api('/projects/upgrade-covers')).candidates;
     if (!candidates) return;
     toast(`Fetching full-size pictures · ${candidates} kit${candidates === 1 ? '' : 's'}`);
     /* Started as a job so Settings can show how far it has got, and pick it back
@@ -5399,7 +5405,7 @@ async function catchUpCovers() {
 
 Promise.all([
   api('/prefs').then((p) => { if (p) Object.assign(S.prefs, p); }).catch(() => {}),
-  // a timer left running when the app was closed is still running
-  api('/timer').then((t) => { S.timer = t || null; }).catch(() => {})
-]).finally(() => { render(); catchUpCovers(); });
+  // The logbook already reads the timer. A direct link may skip it.
+  (location.hash && location.hash !== '#/' && !twoPane()) ? api('/timer').then((t) => { S.timer = t || null; }).catch(() => {}) : null
+]).finally(async () => { await render(); catchUpCovers(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

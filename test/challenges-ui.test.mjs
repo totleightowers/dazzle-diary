@@ -350,7 +350,7 @@ test('one condition, or one value of a condition, can be removed on its own', as
   await m.tap('[data-act="cbpicks"]');
   const row = m.find(`[data-act="cbpickkit"][data-k="${a.id}"]`);
   assert.ok(row.querySelector('.chthumb'), 'no preview beside the kit');
-  assert.match(row.querySelector('.chthumb img').getAttribute('src'), /alpha\.jpg$/);
+  assert.match(row.querySelector('.chthumb img').getAttribute('src'), /alpha\.jpg\?thumb=1$/);
 });
 
 test('ticking a kit in the manual list does not move it', async () => {

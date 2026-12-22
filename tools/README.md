@@ -31,6 +31,14 @@ the app, the problem is the WebView rather than the CSS.
 node tools/preview.mjs     # http://localhost:8788
 ```
 
+## Measuring startup and queue moves
+
+Run `node tools/performance.mjs` with Playwright and its Chromium browser available locally. Playwright is optional and only used by this tool. Set `NODE_PATH` to an existing installation’s `node_modules` directory if it sits outside this repository.
+
+An isolated browser loads 7,700 synthetic listings, 200 projects, 40 queue entries and five challenges. The first launch includes building the catalogue index. The remaining launches reuse it. Startup ends when cards enter the DOM. Queue timing measures the median of 11 moves through layout, including the save. These measurements exclude artwork, Android graphics and physical screen presentation.
+
+Compare revisions on the same machine. The automated tests in `test/performance.test.mjs` check database reads and node reuse independently of machine speed.
+
 ## Hooks
 
 `main` is written to by merging a pull request, never by committing to it. The
