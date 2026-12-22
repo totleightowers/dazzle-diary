@@ -41,9 +41,31 @@ const nowIso = () => new Date().toISOString();
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 /* ------------------------------------------------------ catalogue in memory */
-let cache = null;                       // { rows, byNorm: Map }
-async function catalogue() {
-  if (cache) return cache;
+// Share in-flight reads, too. A sync can invalidate a pending read without
+// its completion later overwriting the newer catalogue.
+function memoiseRead(read) {
+  let pending;
+  const get = () => {
+    if (!pending) {
+      const current = pending = read();
+      current.catch(() => { if (current === pending) pending = null; });
+    }
+    return pending;
+  };
+  get.invalidate = () => { pending = null; };
+  return get;
+}
+
+const summary = memoiseRead(() => idb.catalogueSummary(rows => {
+  const per = {}, variants = new Map();
+  for (const r of rows) {
+    if (r.kind === 'kit') per[r.shop] = (per[r.shop] || 0) + 1;
+    if (r.shop === 'dac' && r.variant_id) variants.set(r.handle, r.variant_id);
+  }
+  return { per, total: rows.length, variants };
+}));
+
+const catalogue = memoiseRead(async () => {
   const rows = await idb.all('catalogue');
   const byNorm = new Map();
   const index = (key, product) => {
@@ -62,10 +84,8 @@ async function catalogue() {
       }
     }
   }
-  cache = { rows, byNorm };
-  return cache;
-}
-const invalidate = () => { cache = null; };
+  return { rows, byNorm };
+});
 
 // Keep one stored product per handle. Browse, facets and search need each
 // drill shape before applying stock, price, dimensions or pagination.
@@ -73,7 +93,7 @@ function catalogueChoices(rows) {
   return rows.flatMap(r => r.options ? r.options.map(option => ({ ...r, ...option })) : r);
 }
 
-function catFor(shopId) {
+function catFor(shopId, cache) {
   return {
     byHandle: (h) => cache.rows.find(r => r.handle === h && (!shopId || r.shop === shopId)) || null,
     byTitle: (n) => {
@@ -158,8 +178,8 @@ async function specForRow(row) {
 
 /** The row's pictures, going to the shop if the row itself has none. */
 async function listingImages(shopId, handle) {
-  await catalogue();
-  const c = (cache && cache.rows || []).find(r => r.shop === shopId && r.handle === handle);
+  const cache = await catalogue();
+  const c = cache.rows.find(r => r.shop === shopId && r.handle === handle);
   const known = c ? (asList(c.images).length ? asList(c.images) : (c.image ? [c.image] : [])) : [];
   if (known.length) return known;
   const live = await liveImages(shopId, handle);
@@ -227,9 +247,7 @@ const DAC_TRIAL = 3;
 /** The DAC variant a project is linked to, through its catalogue listing. */
 async function variantOf(row) {
   if (!row || (row.shop || 'dac') !== 'dac' || !row.dac_handle) return null;
-  await catalogue();
-  const c = (cache && cache.rows || []).find(x => x.shop === 'dac' && x.handle === row.dac_handle);
-  return c && c.variant_id ? c.variant_id : null;
+  return (await summary()).variants.get(row.dac_handle) || null;
 }
 
 const needsHifi = (r) => !!r && !!r.dac_handle && (Number(r.cover_hifi) || 0) < COVER_FIDELITY;
@@ -244,9 +262,7 @@ async function colourFacts(rows) {
   const out = new Map();
   const legends = (await idb.get('meta', 'legends')) || {};
   if (!Object.keys(legends).length && !rows.some(r=>r.local_legend)) return out;
-  await catalogue();
-  const variantBy = new Map();
-  for (const c of cache.rows) if (c.shop === 'dac' && c.variant_id) variantBy.set(c.handle, c.variant_id);
+  const { variants: variantBy } = await summary();
   const drills = (await idb.get('meta', 'drills')) || {};
   for (const r of rows) {
     const v = (r.shop || 'dac')==='dac' && variantBy.get(r.dac_handle);
@@ -269,14 +285,14 @@ async function colourFacts(rows) {
    so it is never asked about again. Anything you typed yourself is left alone:
    only fields that are still empty get filled. */
 export async function backfillSpec(onProgress) {
-  await catalogue();
+  const cache = await catalogue();
   const rows = await projects();
   let done = 0;
   for (const row of rows) {
     if (!row.dac_handle || !needsSpec(row)) continue;
     const shop = shopById(row.shop || 'dac');
     if (!shop || !shop.spec) continue;
-    const listing = (cache && cache.rows || []).find(r => r.shop === shop.id && r.handle === row.dac_handle);
+    const listing = cache.rows.find(r => r.shop === shop.id && r.handle === row.dac_handle);
     const found = listing ? await specForRow(listing) : null;
     if (!found) continue;
     let changed = false;
@@ -442,7 +458,8 @@ async function syncOne(shop, job, want) {
                        .map(r => ({ ...r, title_norm: norm(r.title),
                                     currency: (shop.platform !== 'woo' && want) ? want : r.currency }));
   await idb.replaceShop(shop.id, rows);
-  invalidate();
+  catalogue.invalidate();
+  summary.invalidate();
   const kits = rows.filter(r => r.kind === 'kit').length;
   return { shop: shop.id, name: shop.name, seen: products.length, kits, other: rows.length - kits };
 }
@@ -588,8 +605,8 @@ const FROM_LISTING = ['artist', 'shape', 'coverage', 'width_in', 'height_in',
 
 async function fillFromListing(row) {
   if (!row.dac_handle || !row.shop) return 0;
-  await catalogue();
-  let listing = (cache && cache.rows || []).find(r => r.shop === row.shop && r.handle === row.dac_handle);
+  const cache = await catalogue();
+  let listing = cache.rows.find(r => r.shop === row.shop && r.handle === row.dac_handle);
   // the page carries what the feed leaves out for some shops
   if (listing && needsSpec(listing)) listing = await specForRow(listing);
   if (!listing) return 0;
@@ -753,27 +770,22 @@ export async function localApi(path, opts = {}) {
     if (typeof opts.body !== 'string') return opts.body;
     try { return JSON.parse(opts.body); } catch { return {}; }
   };
-  await catalogue();
-
-  if (p === '/state') {
+  if (p === '/state' || p === '/shops') {
+    const [{ per, total }, meta] = await Promise.all([summary(), idb.get('meta', 'synced')]);
+    const shops = SHOPS.map(s => ({ id: s.id, name: s.name, domain: s.domain,
+      kits: per[s.id] || 0, syncedAt: meta?.[s.id] || null }));
+    if (p === '/shops') return shops;
     const rows = await projects();
     const counts = {};
     rows.forEach(r => counts[r.status] = (counts[r.status] || 0) + 1);
-    const per = {};
-    cache.rows.forEach(r => { if (r.kind === 'kit') per[r.shop] = (per[r.shop] || 0) + 1; });
-    const meta = await idb.get('meta', 'synced') || {};
     return {
       catalogue: {
         kits: Object.values(per).reduce((a, b) => a + b, 0),
-        total: cache.rows.length,
-        syncedAt: meta.all || null,
-        shops: SHOPS.map(s => ({ id: s.id, name: s.name, domain: s.domain, kits: per[s.id] || 0, syncedAt: meta[s.id] || null }))
+        total, syncedAt: meta?.all || null, shops
       },
       counts, total: rows.length
     };
   }
-
-  if (p === '/shops') return (await localApi('/state')).catalogue.shops;
 
   if (p === '/prefs' && m === 'GET') {
     const pr = (await idb.get('meta', 'prefs')) || {};
@@ -841,7 +853,7 @@ export async function localApi(path, opts = {}) {
 
   if (p === '/catalogue/facets') {
     const shop = q(url, 'shop');
-    const rows = catalogueChoices(cache.rows.filter(r => r.kind === 'kit' && (!shop || r.shop === shop)));
+    const rows = catalogueChoices((await catalogue()).rows.filter(r => r.kind === 'kit' && (!shop || r.shop === shop)));
     const priced = rows.filter(r => r.price != null).map(r => r.price);
     const edges = rows.filter(r => r.width_in && r.height_in)
                       .map(r => Math.max(r.width_in, r.height_in) * 2.54);
@@ -865,8 +877,8 @@ export async function localApi(path, opts = {}) {
        cover, no spec, and a row of the right shape with nothing in it. Rare,
        intermittent, and exactly the kind of thing that looks like the shop
        being slow. */
-    await catalogue();
-    const row = (cache && cache.rows || []).find(r => r.shop === shop && r.handle === handle);
+    const cache = await catalogue();
+    const row = cache.rows.find(r => r.shop === shop && r.handle === handle);
     if (row && !row.image) await listingImages(shop, handle);   // fills the row in place
     if (row) return specForRow(row);
     /* Not in the catalogue at all — the pictures are still worth having. Same
@@ -895,7 +907,7 @@ export async function localApi(path, opts = {}) {
     const edge = (r) => (r.width_in && r.height_in) ? Math.max(r.width_in, r.height_in) * 2.54 : null;
 
     const off = ((await idb.get('meta', 'prefs')) || {}).excluded || [];
-    let rows = cache.rows.filter(r => r.kind === 'kit'
+    let rows = (await catalogue()).rows.filter(r => r.kind === 'kit'
       && (shop ? r.shop === shop : !off.includes(r.shop)));
     rows = catalogueChoices(rows);
     if (shape) rows = rows.filter(r => r.shape === shape);
@@ -934,6 +946,7 @@ export async function localApi(path, opts = {}) {
   if ((p === '/import/preview' || p === '/import/dac-preview') && m === 'POST') {
     const scan = p === '/import/dac-preview';
     const shop = scan ? 'dac' : q(url, 'shop') || 'dac';
+    const cache = await catalogue();
     if (!cache.rows.some(r => r.shop === shop))
       throw Object.assign(new Error('Sync the catalogue first so orders can be matched.'), { status: 409 });
     const rows = (await projects()).filter(r => (r.shop || 'dac') === shop);
@@ -969,7 +982,7 @@ export async function localApi(path, opts = {}) {
     if (usePreferred) for (const order of input.orders) {
       if (order.currency === 'USD') order.currency = pref;
     }
-    const preview = buildPreview(catFor(shop), existing, input, s ? s.name : 'Diamond Art Club', known, pref);
+    const preview = buildPreview(catFor(shop, cache), existing, input, s ? s.name : 'Diamond Art Club', known, pref);
     if (reported.size) preview.reportedCurrencies = [...reported];
     if (usdCount) preview.usdOrders = {count:usdCount, preferred:pref, usePreferred};
 
@@ -1226,6 +1239,8 @@ export async function localApi(path, opts = {}) {
       size: (a, b) => ((b.width_in || 0) * (b.height_in || 0)) - ((a.width_in || 0) * (a.height_in || 0)),
       progress: (a, b) => (b.progress || 0) - (a.progress || 0)
     }[sort] || ((a, b) => b.id - a.id);
+    // The queue only needs the project fields, without palette analysis.
+    if (q(url, 'light') === '1') return rows.sort(cmp);
     /* Whether a kit's pictures are the small ones is a storage question, and the
        answer rather than the fidelity number is what the logbook needs — so it
        travels with the row and nothing outside has to know what level we are on. */
@@ -1237,7 +1252,7 @@ export async function localApi(path, opts = {}) {
     const body = json();
     if (!body.title || !String(body.title).trim()) throw Object.assign(new Error('A project name is required.'), { status: 400 });
     if (body.dac_handle && body.shop && !body.cover) {
-      await catalogue();
+      const cache = await catalogue();
       const c = cache.rows.find(r => r.shop === body.shop && r.handle === body.dac_handle);
       if (c && c.image) {
         const urls = Array.isArray(c.images) ? c.images
@@ -1273,7 +1288,7 @@ export async function localApi(path, opts = {}) {
       row.status = 'completed';
       if (!row.date_completed) row.date_completed = ts.slice(0, 10);
     }
-    try { await catalogue(); await fillFromListing(row); } catch { /* offline: what was typed still saves */ }
+    try { await fillFromListing(row); } catch { /* offline: what was typed still saves */ }
     estimateIfEmpty(row);
     const id = await idb.put('projects', row);
     if (Number(row.progress) > 0) await recordProgress(id, 0, row.progress, row.drills);
@@ -1600,8 +1615,10 @@ export async function localApi(path, opts = {}) {
        kits in each section. Ids rather than rows — the logbook already has
        the rows, with their covers. */
     const shaped = async (list) => {
+      if (!list.length) return [];
       const rows = await projects();
-      const days = activityDays(rows, await idb.all('sessions'), await idb.all('progress'));
+      const [sessions, progress] = await Promise.all([idb.all('sessions'), idb.all('progress')]);
+      const days = activityDays(rows, sessions, progress);
       return list.map((c) => {
         const r = evaluateChallenge(c, rows, days);
         return { ...c, summary: describeChallenge(c, shopName), complete: isComplete(r, normaliseChallenge(c).target),
@@ -1928,7 +1945,7 @@ export async function localApi(path, opts = {}) {
       skipped: data.projects.length - added - updated,
       photos, photosFailed,
       covers, coversMissing,
-      catalogueEmpty: cache.rows.length === 0
+      catalogueEmpty: (await summary()).total === 0
     };
   }
 
@@ -2263,7 +2280,7 @@ export async function localApi(path, opts = {}) {
   /* Drill colours from the kits' own pages: no sign-in, and kits you have
      only wished for count too, since the page does not care who is asking. */
   if (p === '/dac/palettes') {
-    await catalogue();
+    const cache = await catalogue();
     const legends = (await idb.get('meta', 'legends')) || {};
     const kits = [], missing = [], seen = new Set();
     for (const r of await projects()) {
@@ -2298,7 +2315,7 @@ export async function localApi(path, opts = {}) {
   }
 
   if (p === '/dac/kits' && m === 'GET') {
-    await catalogue();
+    const cache = await catalogue();
     const kits = [], missing = [], seen = new Set();
     for (const r of await projects()) {
       if ((r.shop || 'dac') !== 'dac' || !r.dac_handle) continue;
@@ -2395,7 +2412,6 @@ export async function localApi(path, opts = {}) {
     }
     // a code is matched as a code, a word against names: see drillQuery
     const query = drillQuery(want);
-    await catalogue();
     const drills = (await idb.get('meta', 'drills')) || {};      // DAC's own drill list, once
     const results = [];
     let searched = 0;

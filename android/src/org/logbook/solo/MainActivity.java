@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFiles;
     private Uri cameraOut;              // where a capture in progress will land
     private File store;
+    private CoverThumbnails thumbnails;
     private boolean appPageReady, ordersResultPending;
     private String pendingOrdersResult;
 
@@ -69,6 +70,7 @@ public class MainActivity extends Activity {
         store = new File(getFilesDir(), "media");
         //noinspection ResultOfMethodCallIgnored
         store.mkdirs();
+        thumbnails = new CoverThumbnails(getCacheDir());
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFFFBF9F5);
@@ -171,7 +173,8 @@ public class MainActivity extends Activity {
 
         try {
             if (path.startsWith("/__net/")) return proxy(uri.getQueryParameter("url"));
-            if (path.startsWith("/covers/") || path.startsWith("/photos/")) return media(path);
+            if (path.startsWith("/covers/") || path.startsWith("/photos/"))
+                return media(path, path.startsWith("/covers/") && "1".equals(uri.getQueryParameter("thumb")));
             return asset(path);
         } catch (Exception e) {
             return new WebResourceResponse("text/plain", "utf-8", 500, "Error",
@@ -189,13 +192,19 @@ public class MainActivity extends Activity {
     }
 
     /** Covers and progress photos, from the app's private storage. */
-    private WebResourceResponse media(String path) throws IOException {
+    private WebResourceResponse media(String path, boolean preview) throws IOException {
         File f = new File(store, path.substring(1));
-        if (!f.getCanonicalPath().startsWith(store.getCanonicalPath()) || !f.exists())
+        if (!f.getCanonicalPath().startsWith(store.getCanonicalPath() + File.separator) || !f.isFile())
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not found",
                     headers(), new ByteArrayInputStream(new byte[0]));
         Map<String, String> h = headers();
-        h.put("Cache-Control", "public, max-age=31536000, immutable");
+        if (preview && f.getCanonicalFile().getParentFile().equals(new File(store, "covers").getCanonicalFile())) {
+            h.put("Cache-Control", "private, no-store");
+            InputStream in = thumbnails.open(f);
+            if (in != null) return new WebResourceResponse("image/webp", null, 200, "OK", h, in);
+        } else {
+            h.put("Cache-Control", "public, max-age=31536000, immutable");
+        }
         return new WebResourceResponse(mimeOf(f.getName()), null, 200, "OK", h,
                 new java.io.FileInputStream(f));
     }
@@ -383,6 +392,7 @@ public class MainActivity extends Activity {
                 byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
                 if (bytes.length > MAX_DOWNLOAD) return false;
                 try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+                if (path.startsWith("covers/")) thumbnails.forget(f);
                 return true;
             } catch (Exception e) { return false; }
         }
@@ -562,7 +572,9 @@ public class MainActivity extends Activity {
         public boolean remove(String path) {
             mustBeOurPage();
             File f = safe(path);
-            return f != null && f.delete();
+            if (f == null || !f.delete()) return false;
+            if (path.startsWith("covers/")) thumbnails.forget(f);
+            return true;
         }
 
         private File safe(String path) {

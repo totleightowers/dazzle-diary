@@ -1,8 +1,9 @@
 import {api} from './api.js';
 import {available} from './core/queue.js';
 
-export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText,today,dateText},refresh,toast) {
-  const [list,projects,challenges]=await Promise.all([api('/queue'),api('/projects'),api('/challenges')]);
+export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText,today,dateText},refresh,toast,side) {
+  const [list,projects,challenges]=await Promise.all([api('/queue'),
+    side?.projects ?? api('/projects?light=1'), side?.challenges ?? api('/challenges')]);
   const queued=new Set(list.map(item=>item.id));
   // Use the Challenges screen's result, including manual picks and stash-wide rankings.
   const day=today(), matches=new Map();
@@ -49,30 +50,56 @@ export async function showQueue(root,bar,{h,thumb,svg,drillFacts,sizeText,today,
       }).join('')||'<p>Your queue is empty. Add a kit marked “Not received” or “Received, not started”.</p>'}
     </div>
   </div></div>`;
+  const container=root.querySelector('#queue-rows');
+  const rows=Array.from(container.querySelectorAll('[data-place]'));
+  // A move changes only order. Keep images, badges, scroll position and the
+  // other pane intact. Membership changes also affect the kit picker.
+  function place(from,to) {
+    const row=rows[from];
+    container.insertBefore(row, rows[from<to ? to+1 : to] || null);
+    rows.splice(to,0,rows.splice(from,1)[0]);
+    for (let i=Math.min(from,to); i<=Math.max(from,to); i++) {
+      const el=rows[i];
+      el.dataset.place=i;
+      el.querySelector('.tnum').textContent=i+1;
+      el.querySelector('[data-step="-1"]').disabled=i===0;
+      el.querySelector('[data-step="1"]').disabled=i===rows.length-1;
+    }
+  }
+
   let busy=false;
-  async function write(items) {
+  async function write(items,from,to) {
     if (busy) return;
     busy=true;
     try {
-      await api('/queue',{method:'PUT',body:JSON.stringify({items})});
-      await refresh();
-    } catch(e) { busy=false; toast(e.message); }
+      const saved=await api('/queue',{method:'PUT',body:JSON.stringify({items})});
+      if (root.querySelector('#queue-rows')!==container) return;
+      // Storage can prune a painting that has since started or left the stash.
+      if (from==null || saved.length!==items.length || saved.some((x,i)=>x.id!==items[i].id)) {
+        await refresh();
+        return;
+      }
+      list.splice(0,list.length,...saved);
+      place(from,to);
+    } catch(e) { toast(e.message); }
+    finally { busy=false; }
   }
   const move=(from,to)=>{
     if (!list[from] || !list[to] || from===to) return;
     const changed=list.slice();
     changed.splice(to,0,changed.splice(from,1)[0]);
-    write(changed);
+    return write(changed,from,to);
   };
   let dragged=null;
-  for (const el of root.querySelectorAll('[data-place]')) {
-    const i=+el.dataset.place;
-    el.ondragstart=e=>{dragged=i;e.dataTransfer.setData('text/plain',String(i));};
+  for (const el of rows) {
+    el.ondragstart=e=>{dragged=+el.dataset.place;e.dataTransfer.setData('text/plain',String(dragged));};
     el.ondragover=e=>e.preventDefault();
-    el.ondrop=e=>{e.preventDefault();if(dragged!=null)move(dragged,i);};
+    el.ondrop=e=>{e.preventDefault();if(dragged!=null)return move(dragged,+el.dataset.place);};
     el.ondragend=()=>{dragged=null;};
-    for (const b of el.querySelectorAll('[data-step]')) b.onclick=()=>+b.dataset.step ?
-      move(i,i+Number(b.dataset.step)) : write(list.filter((_,j)=>i!==j));
+    for (const b of el.querySelectorAll('[data-step]')) b.onclick=()=>{
+      const i=+el.dataset.place, step=+b.dataset.step;
+      return step ? move(i,i+step) : write(list.filter((_,j)=>i!==j));
+    };
   }
   const kit=document.getElementById('queue-kit'), add=document.getElementById('queue-add');
   if (kit) {

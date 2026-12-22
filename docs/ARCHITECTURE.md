@@ -267,7 +267,9 @@ Catalogue rows use a compound key:
 
 with an index by `shop`.
 
-The catalogue is persisted in IndexedDB but also held in memory while the app is running for simple matching/search.
+The logbook reads a compact index of per-shop kit counts and DAC variant IDs from `meta`. The first read builds the index on existing installations. Replacing a shop invalidates it in the same transaction. Search, matching and other operations that need full listings load them on demand and share the in-flight read.
+
+The queue reuses the adjacent logbook’s project data in two-pane mode. After a successful reorder it moves the existing row and updates the affected numbers and arrows. If storage drops an ineligible painting, the screen reloads the authoritative list.
 
 ### Meta
 
@@ -299,6 +301,8 @@ The WebView sees them through private-origin routes:
 ```
 
 Paths are canonicalised in the native host before file access.
+
+Cards request `/covers/<file>?thumb=1`. On a WebView request thread Android samples the source and caches a WebP preview up to 512 pixels on its longest edge in the private cache directory. Replacing or deleting the source evicts its preview. Small covers, rotated JPEGs and preview failures use the original. These disposable files are excluded from logbook backups.
 
 ## Unified project gallery
 

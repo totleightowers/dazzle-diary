@@ -29,6 +29,9 @@ for (const width of [360,1028]) test(`section preview, undo, save and restore at
   await m.tap('[data-section="0"]');
   m.answerConfirms(true);
   await m.tap('#save-grid');
+  // The write completes before the two-pane refresh finishes. Wait for the
+  // saved grid's controls before checking the old slider has gone.
+  assert.ok(await m.until(() => m.find('#slider')));
   const saved = await m.api(path);
   assert.equal(saved.grid.previous,12);
   assert.equal(saved.progress_history.length,2);

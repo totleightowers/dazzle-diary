@@ -109,6 +109,15 @@ class Node {
     this.children.push(child);
     return child;
   }
+  insertBefore(child,reference) {
+    if (reference==null) return this.appendChild(child);
+    if (reference.parent!==this) throw new Error('Missing reference node');
+    if (child===reference) return child;
+    child.remove();
+    child.parent=this;
+    this.children.splice(this.children.indexOf(reference),0,child);
+    return child;
+  }
   removeChild(child) {
     const i = this.children.indexOf(child);
     if (i >= 0) { this.children.splice(i, 1); child.parent = null; }

@@ -62,11 +62,39 @@ export const clear = (store) => run(store, 'readwrite', (s) => wrap(s.clear()));
 export const byIndex = (store, index, value) =>
   run(store, 'readonly', (s) => wrap(s.index(index).getAll(value)));
 
+// Existing installations build this small, disposable index on first use.
+// Keep the read and fill in one transaction so a simultaneous shop update
+// can't leave an old index behind. No project or backup records are changed.
+const SUMMARY_KEY = 'catalogue-summary-v1';
+export async function catalogueSummary(summarise) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['meta', 'catalogue'], 'readwrite');
+    const meta = tx.objectStore('meta');
+    const cached = meta.get(SUMMARY_KEY);
+    let summary;
+    cached.onsuccess = () => {
+      summary = cached.result;
+      if (summary) return;
+      const all = tx.objectStore('catalogue').getAll();
+      all.onsuccess = () => {
+        summary = summarise(all.result);
+        meta.put(summary, SUMMARY_KEY);
+      };
+    };
+    tx.oncomplete = () => resolve(summary);
+    // A full disk can prevent saving the index. The computed result is
+    // still usable for this session, and a later launch can retry.
+    tx.onabort = () => summary ? resolve(summary) : reject(tx.error);
+  });
+}
+
 /** Replace every row for one shop in a single transaction. */
 export async function replaceShop(shopId, rows) {
   const db = await open();
   return new Promise((ok, bad) => {
-    const tx = db.transaction('catalogue', 'readwrite');
+    const tx = db.transaction(['catalogue', 'meta'], 'readwrite');
+    tx.objectStore('meta').delete(SUMMARY_KEY);
     const s = tx.objectStore('catalogue');
     const cur = s.index('shop').openKeyCursor(IDBKeyRange.only(shopId));
     cur.onsuccess = () => {
