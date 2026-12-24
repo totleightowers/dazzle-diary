@@ -16,19 +16,22 @@ export function transition(t, action, now=Date.now()) {
     return {...t,state:'paused',active_ms:ms,active_start:null,skew};
   }
   if (action==='resume' && t.state==='paused')
-    return {...t,state:'running',active_start:new Date(now).toISOString()};
+    return {...t,state:'running',active_start:new Date(now).toISOString(),review:false,ended_at:null};
   return t;
+}
+
+export function reviewLimit(threshold) {
+  const hours=Number(threshold);
+  return (hours>=1 && hours<=24 ? hours : 12)*3600000;
 }
 
 export function stop(t,options={},now=Date.now()) {
   if (!t) return null;
   const {minutes,skew,ms}=elapsed(t,now);
-  const hours=Number(options.threshold);
-  const limit=hours>=1 && hours<=24 ? hours : 12;
   if (options.confirmed) {
     const n=Number(options.minutes);
     if (!Number.isSafeInteger(n) || n<1) throw new Error('Enter positive whole minutes.');
     return {minutes:n};
   }
-  return {minutes,review:skew || ms>=limit*3600000,skew};
+  return {minutes,review:skew || ms>=reviewLimit(options.threshold),skew};
 }

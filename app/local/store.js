@@ -10,7 +10,7 @@ import { planRestore, missingSessions } from '../core/restore.js';
  */
 import { isOwned, currentProject, remainingDrills, sales } from '../core/ownership.js';
 import { mergeQueue, available } from '../core/queue.js';
-import { transition, stop } from '../core/timer.js';
+import { elapsed, reviewLimit, transition, stop } from '../core/timer.js';
 import { readLegend } from '../core/legend.js';
 import { adjust, mergeStock } from '../core/spares.js';
 import { assigned, mergeTags, label, tagKey } from '../core/tags.js';
@@ -696,6 +696,70 @@ async function migrateHours() {
  * them as real files (rather than blobs in IndexedDB) means the rest of the app
  * uses ordinary <img src="/covers/x.jpg"> and needs no special casing. */
 const Native = () => (typeof window !== 'undefined' ? window.LogbookNative : null);
+
+// The notification can receive several taps while the page is closed. It
+// holds one cumulative split. Replacing the split (never adding it) makes
+// replay safe if Android killed us between the IDB commit and the ack.
+const sessionKey = t => t.session || t.project_id + '/' + t.started_at;
+function timerSnapshot(t) {
+  const paused = t.state === 'paused';
+  const {ms,skew} = elapsed({...t,state:'paused'});
+  const since = Date.parse(t.active_start || t.started_at);
+  return JSON.stringify({
+    session:sessionKey(t), project:t.project_id, title:t.title || 'Painting session',
+    paused, ms, since:Number.isFinite(since) ? since : Date.now(),
+    skew:skew || (!paused && !Number.isFinite(since)), review:!!t.review,
+    limit:reviewLimit(localStorage.getItem('review-hours'))
+  });
+}
+
+async function finishSession(options, split) {
+  const result = await idb.finishTimer(t => {
+    if (!t) return null;
+    if (split) {
+      if (sessionKey(t) !== split.session) return null;
+      t = {...t, state:split.paused ? 'paused' : 'running', active_ms:split.ms,
+        active_start:split.paused ? null : new Date(split.since).toISOString(), skew:split.skew};
+      if (!split.ended) return {timer:t};
+      options = {threshold:split.limit/3600000};
+    }
+    const at = split?.ended ?? t.ended_at ?? Date.now();
+    const decision = stop(t,options,at);
+    if (decision.review) return {...decision,timer:{...transition(t,'pause',at),review:true,ended_at:at}};
+    return {...decision,at};
+  });
+  if (!result) return {alreadyStopped:true};
+  if (!result.timer) {
+    await recountHours(result.project_id);
+    await startedByWorkingOnIt(result.project_id);
+  }
+  return result;
+}
+
+async function syncTimer(timer) {
+  const bridge = Native();
+  if (!bridge?.syncTimer) return timer;
+  let ack = null;
+  for (;;) {
+    let pending;
+    try { pending = bridge.syncTimer(timer ? timerSnapshot(timer) : null,ack); }
+    catch { return timer; } // The in-app controls work without notifications.
+    if (!pending) return timer;
+    const split = JSON.parse(pending);
+    if (!timer || split.session !== sessionKey(timer) || split.revision === ack) return timer;
+    const result = await finishSession({},split);
+    timer = result.timer || null;
+    ack = split.revision;
+  }
+}
+
+// Serialise screen and notification changes, including the acknowledgement.
+let timerWrites = Promise.resolve();
+function withTimer(operation) {
+  const next = timerWrites.then(operation);
+  timerWrites = next.catch(() => {});
+  return next;
+}
 
 const toBase64 = (buf) => {
   const bytes = new Uint8Array(buf);
@@ -1401,7 +1465,11 @@ export async function localApi(path, opts = {}) {
       await idb.updateMeta('spares',(s=emptyStock)=>({...s,revision:s.revision+1,rows:s.rows
         .filter(r=>r.kind!=='need' || r.project_id!==id)
         .map(r=>r.project_id===id ? {...r,project_id:null} : r)}));
-      if ((await idb.get('meta','timer'))?.project_id === id) await idb.del('meta','timer');
+      await withTimer(async () => {
+        if ((await idb.get('meta','timer'))?.project_id !== id) return;
+        await idb.del('meta','timer');
+        await syncTimer(null);
+      });
       await idb.del('projects', id);
       // a kit picked into a challenge by hand goes with it, or the count is wrong
       const challenges = (await idb.get('meta', 'challenges')) || [];
@@ -1663,37 +1731,39 @@ export async function localApi(path, opts = {}) {
   /* One timer at a time, kept in meta rather than on the project: it is a thing
      the app is doing, not a fact about the painting, and it has to survive the
      app being closed mid-session. */
-  if (p === '/timer') {
-    if (m === 'GET') return (await idb.get('meta', 'timer')) || null;
+  if (['/timer','/timer/pause','/timer/resume','/timer/stop'].includes(p)) return withTimer(async () => {
+    const current = await syncTimer(await idb.get('meta','timer') || null);
+    if (p === '/timer/pause' || p === '/timer/resume') {
+      const timer = await idb.updateMeta('timer', t => transition(t,p.split('/').pop()));
+      return syncTimer(timer);
+    }
+    if (p === '/timer/stop' && m === 'POST') {
+      const done = await finishSession(json());
+      await syncTimer(done.timer || null);
+      return done;
+    }
+    if (p !== '/timer') throw new Error('Unknown timer action.');
+    if (m === 'GET') return current;
+    if (m === 'DELETE') {
+      await idb.del('meta','timer');
+      await syncTimer(null);
+      return {ok:true};
+    }
     if (m === 'POST') {
-      const b = json();
-      const id = Number(b.project_id);
+      const id = Number(json().project_id);
       const row = await getProject(id);
-      if (!row) throw Object.assign(new Error('Not found'), { status: 404 });
+      if (!row) throw Object.assign(new Error('Not found'), {status:404});
       if (!canTime(row.status)) throw new Error('Only a received, started or held painting can be timed.');
-      const timer=await idb.updateMeta('timer', current=>{
-        if (current) throw new Error('Stop the timer on '+current.title+' first.');
-        const start=nowIso();
-        return {project_id:id,title:row.title,started_at:start,state:'running',active_ms:0,active_start:start};
+      const timer = await idb.updateMeta('timer', running => {
+        if (running) throw new Error('Stop the timer on '+running.title+' first.');
+        const start = nowIso();
+        return {session:crypto.randomUUID(),project_id:id,title:row.title,started_at:start,
+          state:'running',active_ms:0,active_start:start};
       });
       await startedByWorkingOnIt(id,true);
-      return timer;
+      return syncTimer(timer);
     }
-    if (m === 'DELETE') { await idb.del('meta', 'timer'); return { ok: true }; }
-  }
-
-  if (p === '/timer/pause' || p === '/timer/resume')
-    return idb.updateMeta('timer', t=>transition(t,p.split('/').pop()));
-
-  if (p === '/timer/stop' && m === 'POST') {
-    const result=await idb.finishTimer(t=>stop(t,json()));
-    if (!result) return {alreadyStopped:true};
-    if (!result.review) {
-      await recountHours(result.project_id);
-      await startedByWorkingOnIt(result.project_id);
-    }
-    return result;
-  }
+  });
 
   const dp = p.match(/^\/photos\/(\d+)$/);
   if (dp && m === 'DELETE') {

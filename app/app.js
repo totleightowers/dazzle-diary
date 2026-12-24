@@ -2297,6 +2297,22 @@ route(/^#\/p\/(\d+)$/, async (id) => {
       render();
     } catch (e) { toast(e.message); }
   };
+  const reviewHours = document.getElementById('review-hours');
+  if (reviewHours) {
+    reviewHours.oninput = () => {
+      const hours = Number(reviewHours.value);
+      if (hours < 1 || hours > 24 || !Number.isFinite(hours)) return;
+      localStorage.setItem('review-hours',hours);
+      // End in the notification must use the limit just entered here.
+      if (window.LogbookNative?.syncTimer) api('/timer').catch(e => toast(e.message));
+    };
+    if (S.timer?.review) {
+      document.getElementById('timer-review').hidden=false;
+      document.getElementById('review-why').textContent=S.timer.skew
+        ? 'Clock changed. Check the active time.' : 'Long session. Check the active time.';
+      document.getElementById('review-minutes').value=elapsed(S.timer).minutes;
+    }
+  }
   const weekly = document.getElementById('weekly');
   if (weekly && estimate?.rate) {
     weekly.value = localStorage.getItem('weekly') || '';
@@ -5208,14 +5224,7 @@ async function handleClick(e) {
     if (threshold>=1 && threshold<=24) localStorage.setItem('review-hours',threshold);
     const done=await api('/timer/stop',{method:'POST',body:JSON.stringify({threshold,confirmed:act==='confirmtimer',
       minutes:document.getElementById('review-minutes').value})});
-    if (done.review) {
-      if (S.timer.state!=='paused') S.timer=await api('/timer/pause',{method:'POST'});
-      document.getElementById('timer-review').hidden=false;
-      document.getElementById('review-why').textContent=done.skew?'Clock changed. Check the active time.':'Long session. Check the active time.';
-      document.getElementById('review-minutes').value=done.minutes;
-      document.querySelector('[data-act="pausetimer"]').textContent='Resume';
-      return;
-    }
+    if (done.review) return render();
     S.timer=null;
     if (!done.alreadyStopped) toast('Logged '+minsText(done.minutes));
     render();
@@ -5403,9 +5412,23 @@ async function catchUpCovers() {
   } catch { /* no connection: the next launch tries again */ }
 }
 
+// Only a tap on the notification body navigates. Changing the clock while
+// editing another screen must leave that screen and its drafts alone.
+window.__timerChanged = async (project = 0) => {
+  try {
+    S.timer = await api('/timer');
+    const hash = location.hash || '#/';
+    if (project > 0 && S.timer?.project_id === project && hash !== '#/p/'+project)
+      return go('#/p/'+project);
+    if (hash === '#/' || /^#\/p\/\d+$/.test(hash)) await render();
+    else if (twoPane()) await loadLogbook();
+  } catch (e) { toast(e.message); }
+};
+
 Promise.all([
   api('/prefs').then((p) => { if (p) Object.assign(S.prefs, p); }).catch(() => {}),
-  // The logbook already reads the timer. A direct link may skip it.
-  (location.hash && location.hash !== '#/' && !twoPane()) ? api('/timer').then((t) => { S.timer = t || null; }).catch(() => {}) : null
+  // Commit a pending End before loading any project totals on cold start.
+  (window.LogbookNative?.syncTimer || (location.hash && location.hash !== '#/' && !twoPane()))
+    ? api('/timer').then((t) => { S.timer = t || null; }).catch(() => {}) : null
 ]).finally(async () => { await render(); catchUpCovers(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

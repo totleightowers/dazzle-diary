@@ -52,6 +52,9 @@ public class MainActivity extends Activity {
     private static final int DAC_SYNC = 2;
     private static final int DAC_ORDERS = 3;
     private static final int BACKUP_DOCUMENT = 4;
+    private static final int SESSION_NOTIFICATIONS = 5;
+    private static java.lang.ref.WeakReference<MainActivity> active = new java.lang.ref.WeakReference<>(null);
+    private long openProject;
     private BackupDownload backup;
     private static final int MAX_DOWNLOAD = 12 * 1024 * 1024;
 
@@ -128,6 +131,7 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView v, String url) {
                 appPageReady = pageTrusted && HOST.equals(Uri.parse(url).getHost());
                 if (appPageReady && ordersResultPending) handOrders(pendingOrdersResult);
+                if (openProject > 0 || TimerNotification.pending(MainActivity.this)) deliverTimer();
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -162,7 +166,51 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        web.loadUrl(ORIGIN + "/index.html");
+        active = new java.lang.ref.WeakReference<>(this);
+        long id = notificationProject(getIntent());
+        web.loadUrl(ORIGIN + "/index.html" + (id > 0 ? "#/p/" + id : ""));
+    }
+
+    private long notificationProject(Intent intent) {
+        return TimerNotification.OPEN.equals(intent.getAction()) ? intent.getLongExtra("project", 0) : 0;
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openProject = notificationProject(intent);
+        if (openProject > 0) deliverTimer();
+    }
+
+    static void timerChanged() {
+        MainActivity screen = active.get();
+        if (screen != null) screen.deliverTimer();
+    }
+
+    private void deliverTimer() {
+        if (!appPageReady || !pageTrusted || web == null) return;
+        web.evaluateJavascript("window.__timerChanged && window.__timerChanged(" + openProject + ")", null);
+        openProject = 0;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        TimerNotification.refresh(this);
+        if (TimerNotification.pending(this)) deliverTimer();
+    }
+
+    private void requestSessionNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || isFinishing() || isDestroyed() ||
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        android.content.SharedPreferences settings = getPreferences(MODE_PRIVATE);
+        if (settings.getBoolean("askedForNotifications", false)) return;
+        settings.edit().putBoolean("askedForNotifications", true).apply();
+        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, SESSION_NOTIFICATIONS);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == SESSION_NOTIFICATIONS) TimerNotification.refresh(this);
     }
 
     /* ------------------------------------------------------------- routing */
@@ -305,6 +353,18 @@ public class MainActivity extends Activity {
     public class Bridge {
         private void mustBeOurPage() {
             if (!pageTrusted) throw new SecurityException("not available to this page");
+        }
+
+        @JavascriptInterface
+        public String syncTimer(String snapshot, String ack) {
+            mustBeOurPage();
+            String pending = TimerNotification.sync(MainActivity.this, snapshot, ack);
+            if (snapshot != null && pending == null && Build.VERSION.SDK_INT >= 33) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { requestSessionNotifications(); }
+                });
+            }
+            return pending;
         }
 
         @JavascriptInterface
@@ -643,6 +703,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (active.get() == this) active.clear();
         pageTrusted = false;
         backup.abort();
         super.onDestroy();

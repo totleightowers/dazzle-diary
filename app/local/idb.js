@@ -138,8 +138,13 @@ export async function finishTimer(decide) {
       try {
         const timer=request.result;
         const decision=decide(timer);
-        if (!decision || decision.review) { result=decision; return; }
-        const now=new Date().toISOString();
+        if (!decision) return;
+        if (decision.timer) {
+          meta.put(decision.timer,'timer');
+          result=decision;
+          return;
+        }
+        const now=new Date(decision.at).toISOString();
         result={project_id:timer.project_id,minutes:decision.minutes};
         saved=tx.objectStore('sessions').put({...result,note:null,on:now.slice(0,10),created_at:now});
         meta.delete('timer');
