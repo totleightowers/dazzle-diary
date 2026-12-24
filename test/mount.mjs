@@ -16,7 +16,7 @@ const IMAGE = 'https://cdn.shopify.com/kit.jpg';
    something that is meant to happen WHILE a long fetch runs. Without it every
    fetch here resolves instantly and the window to observe never exists. */
 export async function mount({ width = 390, products = null, catalogue = true, shop = 'dac',
-                              slowImages = 0 } = {}) {
+                              slowImages = 0, syncTimer } = {}) {
   const document = makeDocument();
   const files = new Map();          // the native file store
   const net = [];                   // every URL the app asked for, in order
@@ -40,6 +40,7 @@ export async function mount({ width = 390, products = null, catalogue = true, sh
     innerHeight: 900,
     devicePixelRatio: 2,
     LogbookNative: {
+      syncTimer,
       save: (p, b64) => { files.set(p, Buffer.from(b64, 'base64')); return true; },
       exists: (p) => files.has(p),
       remove: (p) => files.delete(p),

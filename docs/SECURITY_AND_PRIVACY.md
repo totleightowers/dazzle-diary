@@ -45,7 +45,10 @@ The manifest requests:
 ```xml
 android.permission.INTERNET
 android.permission.ACCESS_NETWORK_STATE
+android.permission.POST_NOTIFICATIONS
 ```
+
+Notification permission is optional. The timed session notification shows the painting title and active time. Lock screen visibility depends on the phone's privacy settings. A private Android receiver handles its buttons using immutable intents specific to the current session. The app keeps the current timing state in private preferences so the buttons work while the logbook is closed. It clears this copy after saving or discarding the session.
 
 There is no broad storage permission in the manifest.
 

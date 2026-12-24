@@ -24,7 +24,7 @@ There is no Dazzle Diary account, cloud service, analytics backend or central co
 ### While you work
 
 - Track progress as a percentage and estimate diamonds placed from it
-- Start/stop a painting session or add past time
+- Time a painting session, pause, resume or end it from the Android notification, or add past time
 - Record periods when a project was put down
 - Correct milestone dates without opening the full details form
 - Correct price, shipping, tax and currency in place

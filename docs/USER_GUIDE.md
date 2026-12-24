@@ -358,7 +358,9 @@ For projects that can be worked on, the Time section supports:
 
 Hours are calculated from sessions.
 
-A timer that was running when the app was closed is recovered when the app opens again.
+When you start a session, allow notifications if Android asks. Expand the **Timed sessions** notification to **Pause**, **Resume** or **End** the session. Tap the painting title to return to its project. If you turn notifications off, the project controls still work.
+
+The timer remembers breaks even when the app is closed. **End** records the time you tapped it. If Dazzle Diary is closed, the session appears in your logbook when you next open it. If the notification says **Tap to review time**, check the minutes on the project before saving.
 
 You can start the timer on Received, Started and On hold paintings. Starting or resuming work marks the painting Started and takes it out of the queue. Stop or discard the timer before transferring the painting. Return to an active timer from My Logbook. Correct past time in the session list.
 
@@ -916,7 +918,7 @@ In Summary pick a year or month and choose **Preview recap**. Recorded totals us
 
 ## Pausing a session
 
-Pause and resume the timer from the project. Breaks stay excluded when you leave the app. A second project cannot replace a running or paused timer. Stop saves active time on the day you stop. At 12 active hours, or if the clock goes backwards, review the minutes and save, resume or discard. You can set the review threshold from 1 to 24 hours before stopping. Edit logged minutes to correct a session later. As before, live timers stay on this device and backups include saved sessions.
+Pause and resume the timer from the project or its notification. Breaks stay excluded when you leave the app. A second project cannot replace a running or paused timer. **Stop** on the project and **End** in the notification both save active time on the day you stop. At 12 active hours, or if the clock goes backwards, review the minutes and save, resume or discard. You can set the review threshold from 1 to 24 hours before stopping. Edit logged minutes to correct a session later. Live timers stay on this device and backups include saved sessions.
 
 ## Painting queue
 
