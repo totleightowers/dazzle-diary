@@ -12,7 +12,8 @@ export function recap(t,period,projects,options,today) {
   const partial=period>=today.slice(0,period.length);
   const lines=[period + (partial?' · partial period':''), t.done+(t.done===1?' painting finished':' paintings finished'),
     t.placed.toLocaleString('en-GB')+' drills placed',t.hours+' hours · '+t.days+' active days',
-    'Recorded activity · drill totals may include estimates'];
+    t.placementEstimated ? 'Includes placements estimated across active days'
+      : 'Recorded activity · drill totals may include estimates'];
   if (options.favourites && finished.length)
     for (const k of ['artist','shape','shop']) lines.push('Top '+k+' · '+favourite(finished,k));
   if (options.spend) lines.push('Spend · '+(t.spendBy.map(s=>s.currency+' '+s.total.toFixed(2)).join(', ')||'Unknown'));

@@ -3925,7 +3925,7 @@ route(/^#\/summary$/, async () => {
         ...t.sales.map(x => tile(1, h(x.currency) + ' ' + num(x.total), 'sales')),
         tile(t.done, num(t.done), 'paintings finished', 'var(--st-completed)'),
         tile(t.bought, num(t.bought), SUMMARY.year ? 'paintings bought' : 'paintings owned'),
-        tile(t.placed, bigNum(t.placed), t.partial
+        tile(t.placed, `<span class="drill-total">${num(t.placed)}</span>`, t.partial
           ? 'diamonds placed across your logbook, including gifted and destashed kits'
           : 'diamonds placed', 'var(--st-started)'),
         tile(t.days, num(t.days), `day${t.days === 1 ? '' : 's'} at the board`),
@@ -3951,13 +3951,13 @@ route(/^#\/summary$/, async () => {
             stats.currentEstimates ? ` · ${stats.currentEstimates} project${stats.currentEstimates === 1 ? '' : 's'} use a count estimated from canvas size` : ''}</p>
       </div>` : ''}
 
-      ${SUMMARY.year && t.historyFrom ? `<p style="margin:-4px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
-        Diamonds placed is counted from the progress you have recorded since ${h(dateText(t.historyFrom))}. Work done before that is in the totals but not in any month.</p>` : ''}
-      ${SUMMARY.year && !t.historyFrom ? `<p style="margin:-4px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
-        Diamonds placed in a month is counted from progress recorded from now on \u2014 move a project's progress and it will start filling in.</p>` : ''}
+      ${t.placementEstimated ? `<p style="margin:-4px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
+        Some placements are estimated. Dated progress counts in the month you recorded it. Earlier work and gaps are spread across active days, excluding time on hold.</p>` : ''}
+      ${t.undatedDrills ? `<p style="margin:-4px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
+        ${num(t.undatedDrills)} diamonds have no painting dates and count only in All time.</p>` : ''}
       ${t.undated ? `<p style="margin:-4px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-mute)">
         ${num(t.undated)} project${t.undated === 1 ? ' has' : 's have'} no order or delivery date, so
-        ${t.undated === 1 ? 'it belongs' : 'they belong'} to no year. That is why the years do not add up to All time.
+        ${t.undated === 1 ? 'its purchase is' : 'their purchases are'} missing from yearly and monthly purchase totals.
         <button data-act="shownodates" style="color:var(--ink);font-weight:700;text-decoration:underline;font-size:12px">
           Show ${t.undated === 1 ? 'it' : 'them'}</button>
         <button data-act="backfilldates" style="color:var(--ink);font-weight:700;text-decoration:underline;font-size:12px;margin-left:10px">

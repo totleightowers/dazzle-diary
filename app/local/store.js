@@ -26,6 +26,7 @@ import { parseDacWorkbook, isDacWorkbook } from '../core/dacworkbook.js';
 import { parseDacOrders } from '../core/dacorders.js';
 import { canTime, recordStart, parseHolds, applyStatus, isTransfer, wasCompleted } from '../core/status.js';
 import { estimateDrills } from '../core/estimate.js';
+import { placements, placedOn } from '../core/placements.js';
 import { stashForecast } from '../core/forecast.js';
 import { drillKind, byDrill, drillQuery, drillMatches } from '../core/drills.js';
 import { readPalette, paletteSection } from '../core/palette.js';
@@ -641,12 +642,8 @@ function estimateIfEmpty(row) {
   return true;
 }
 
-/* Only the current percentage was ever kept, which says where a canvas is but
-   nothing about when the work happened — so "diamonds placed in March" had no
-   answer. Every change is recorded from now on: the percentage before and
-   after, and the drill count at the time, since that can be filled in later and
-   would otherwise rewrite history. Nothing can be reconstructed for work done
-   before this existed. */
+/* Preserve the original count alongside the percentage change for pace
+   and backup. Summary applies the latest kit count to the full timeline. */
 async function recordProgress(projectId, before, after, drills) {
   const from = Math.max(0, Math.min(100, Number(before) || 0));
   const to = Math.max(0, Math.min(100, Number(after) || 0));
@@ -2127,29 +2124,8 @@ export async function localApi(path, opts = {}) {
     const everHeld = putDown.length;
     const byProject = (id) => sessions.filter(x => x.project_id === id);
 
-    // diamonds placed: finished canvases, plus part-done ones when nothing is
-    // filtering — partial progress carries no date, so it belongs to no month
-    const placedAll = Math.round(owned.filter(r => r.status !== 'abandoned').reduce((n, r) =>
-      n + (wasCompleted(r) ? (Number(r.drills) || 0)
-                                    : (Number(r.drills) || 0) * (Number(r.progress) || 0) / 100), 0));
-    /* Diamonds placed inside a period, from the recorded changes: each one
-       carries the percentage before and after and the drill count at the time.
-       Only work done since progress history existed can be counted, so the page
-       says when the record starts rather than quietly reporting a small number
-       as though it were the whole story. */
-    const changedIn = history.filter(x => inPeriod(x.on));
-    const hasHistoryIn = new Set(changedIn.map(x => x.project_id));
-    /* A canvas finished in the period counts in full unless its own progress
-       was recorded during it, in which case the record is the better answer and
-       counting both would count the same diamonds twice. This is what makes the
-       figure right for work done before any history existed. */
-    const placedIn = Math.round(
-      changedIn.reduce((n, x) => n + (Number(x.drills) || 0) * ((x.to - x.from) / 100), 0)
-      + finished.filter(r => !hasHistoryIn.has(r.id))
-                .reduce((n, r) => n + (Number(r.drills) || 0), 0));
-    const historyFrom = history.length
-      ? history.map(x => x.on).sort()[0] : null;
-    const placed = period ? placedIn : placedAll;
+    const diamonds = placements(rows, history, period);
+    const historyFrom = history.map(x => x.on).filter(Boolean).sort()[0] || null;
     // everything still waiting to be placed, which is a fact about the stash as
     // it stands rather than about any month, so it is only ever the whole thing
     const remaining = remainingDrills(rows);
@@ -2160,7 +2136,7 @@ export async function localApi(path, opts = {}) {
 
     const allDates = [
       ...rows.flatMap(r => [r.date_completed, r.date_started, r.date_destashed, r.date_gifted, acquired(r)]),
-      ...sessions.map(x => x.on)
+      ...sessions.map(x => x.on), ...diamonds.dates
     ].filter(d => typeof d === 'string' && /^\d{4}-\d{2}/.test(d));
     const years = [...new Set(allDates.map(d => d.slice(0, 4)))].sort().reverse();
     // only the months that have something in them — twelve chips where nine are
@@ -2248,7 +2224,8 @@ export async function localApi(path, opts = {}) {
         bought: period ? bought.length : retained.length,
         disposed:owned.length-retained.length,
         sales:sales(rows.filter(r=>inPeriod(r.date_destashed))),
-        placed, partial: !period,
+        placed: diamonds.placed, partial: !period,
+        placementEstimated: diamonds.estimated, undatedDrills: diamonds.undated,
         days: dayset.size,
         hours: Math.round(mins / 60 * 10) / 10,
         streak, remaining, undated, historyFrom,
@@ -2569,9 +2546,6 @@ export async function localApi(path, opts = {}) {
     const artistsToTry = [...artistProgress.values()].filter(a => !a.completed)
       .sort((a, b) => b.n - a.n || a.artist.localeCompare(b.artist))
       .map(({ artist, n }) => ({ artist, n }));
-    const placedOn = list => Math.round(list.reduce((n, r) => n + (wasCompleted(r)
-      ? (Number(r.drills) || 0)
-      : (Number(r.drills) || 0) * (Number(r.progress) || 0) / 100), 0));
     const sum = (f, list = bought) => list.reduce((n, r) => n + (Number(r[f]) || 0), 0);
     bought.forEach(r => { if (r.artist) byArtist[r.artist] = (byArtist[r.artist] || 0) + 1; });
     return {
