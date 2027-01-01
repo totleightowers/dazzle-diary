@@ -1,16 +1,7 @@
 # tools
 
-`mkicon.py` draws the app icon and writes every size the app and the launcher
-need — no Pillow or librsvg required, which is what makes it runnable on the
-phone this was built on.
+Edit the artwork in `app/icon.svg`. Run `node tools/mkicon.mjs` with the optional Playwright and Chromium setup described below to rebuild the three web PNGs and five Android launcher densities. The SVG groups named `background` and `foreground` are rendered separately for adaptive launchers. The themed silhouette is in `android/res/drawable/ic_launcher_mono.xml`.
 
-```sh
-python3 tools/mkicon.py
-```
-
-It writes `app/icon.svg`, the three web icons, and the five launcher densities
-(legacy, adaptive background, adaptive foreground). Edit `ROWS`, `PLACED` and
-`SPARKLE` at the top to change the design.
 
 ## Seeing the layout without a browser
 

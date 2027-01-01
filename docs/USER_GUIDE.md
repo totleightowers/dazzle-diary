@@ -664,18 +664,29 @@ Otherwise Summary uses the currency with the most priced purchases in that
 period. Spending and shop totals show other currencies separately. Changing
 the preference leaves all saved prices and currencies as recorded.
 
-Diamonds placed in a month is counted from **progress history**: every change to
-a project's percentage is recorded with the date and the drill count at the time.
-Only work done since that record began can be attributed to a month — nothing can
-be reconstructed for earlier work — so a canvas finished in a month with no
-recorded history still counts in full, and the page says when the record starts.
+**Diamonds placed** uses each painting’s current drill count. A finish counts
+as 100% even if you finished by changing the status. A dated progress change
+counts in its own month. Lowering the percentage takes the excess off the
+most recent work first.
+
+For older paintings, Summary estimates missing progress across calendar days
+between the known dates, skipping time on hold. For example, a painting
+started on 30 December and finished on 2 January with no recorded changes
+contributes half to each year. If the first recorded change was from 20% to
+30%, only the earlier 20% needs estimating. The 10% change stays in its
+recorded month. A saved partial painting uses its last known date, so simply
+opening Summary next year does not move work into January.
+
+The months add up to the year, including in recaps. Work with no painting
+dates appears only in All time. Estimates do not create progress entries
+or change your projects.
 
 Time put down is measured by the dates of the holds themselves, and time at the
 board by the dates of the sessions. Neither is scoped by when the kit was
 bought, which would put a record in the wrong year.
 
-A project with no order or delivery date belongs to no year, so the years do not
-add up to All time. New projects get the dates their status implies as soon as
+A project with no order or delivery date has no purchase year. Its painting
+dates still count towards drill totals. New projects get the dates their status implies as soon as
 they are created, so this only affects projects added by older builds. The page
 says how many there are, and offers two ways to deal with them: **Show them**
 filters the logbook to exactly those projects so their dates can be tapped in,

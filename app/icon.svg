@@ -1,20 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="11" fill="#4b2545"/>
-  <rect x="12.74" y="4.80" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="20.69" y="4.80" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="28.63" y="4.80" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="4.80" y="12.74" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="12.74" y="12.74" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="20.69" y="12.74" width="6.62" height="6.62" rx="1.85" fill="#e8b74a"/>
-  <rect x="28.63" y="12.74" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="36.58" y="12.74" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="4.80" y="20.69" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="12.74" y="20.69" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="20.69" y="20.69" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="28.63" y="20.69" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="36.58" y="20.69" width="6.62" height="6.62" rx="1.85" fill="#f6efdf"/>
-  <rect x="12.74" y="28.63" width="6.62" height="6.62" rx="1.85" fill="none" stroke="#f6efdf" stroke-width="1.59" opacity=".52"/>
-  <rect x="20.69" y="28.63" width="6.62" height="6.62" rx="1.85" fill="none" stroke="#f6efdf" stroke-width="1.59" opacity=".52"/>
-  <rect x="28.63" y="28.63" width="6.62" height="6.62" rx="1.85" fill="none" stroke="#f6efdf" stroke-width="1.59" opacity=".52"/>
-  <rect x="20.69" y="36.58" width="6.62" height="6.62" rx="1.85" fill="none" stroke="#f6efdf" stroke-width="1.59" opacity=".52"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Dazzle Diary</title>
+  <defs>
+    <radialGradient id="plum" cx="34%" cy="15%" r="96%">
+      <stop stop-color="#813074"/><stop offset=".56" stop-color="#4b194f"/><stop offset="1" stop-color="#2b123b"/>
+    </radialGradient>
+    <linearGradient id="rose" x2=".2" y2="1">
+      <stop stop-color="#ffeaaf"/><stop offset=".35" stop-color="#ff98a3"/><stop offset="1" stop-color="#fe407f"/>
+    </linearGradient>
+    <linearGradient id="peach" x2=".65" y2="1">
+      <stop stop-color="#ffefb0"/><stop offset="1" stop-color="#ff785a"/>
+    </linearGradient>
+    <linearGradient id="pink" x2=".3" y2="1">
+      <stop stop-color="#ff7897"/><stop offset=".55" stop-color="#f33b91"/><stop offset="1" stop-color="#9037d0"/>
+    </linearGradient>
+    <linearGradient id="violet" x2=".45" y2="1">
+      <stop stop-color="#fdb2ff"/><stop offset=".55" stop-color="#a25aff"/><stop offset="1" stop-color="#5241ce"/>
+    </linearGradient>
+    <linearGradient id="ice" x2=".3" y2="1">
+      <stop stop-color="#b6ffec"/><stop offset=".56" stop-color="#6cd9ff"/><stop offset="1" stop-color="#a584ff"/>
+    </linearGradient>
+    <path id="glint" d="M0-60C8-16 12-11 50 0 12 9 8 14 0 60-8 14-12 9-50 0-12-11-8-16 0-60Z"/>
+  </defs>
+  <rect id="background" width="512" height="512" rx="117" fill="url(#plum)"/>
+  <g id="foreground">
+    <path d="M62 223 157 127H355L450 223 256 435Z" fill="#ff94c8" stroke="#ffd3cf" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M62 223 157 127 184 223Z" fill="url(#peach)"/>
+    <path d="M157 127H256L184 223Z" fill="#fff4c6"/>
+    <path d="M184 223 256 127 328 223Z" fill="url(#rose)"/>
+    <path d="M256 127H355L328 223Z" fill="#ffcae4"/>
+    <path d="M328 223 355 127 450 223Z" fill="url(#ice)"/>
+    <path d="M62 223H184L256 435Z" fill="url(#pink)"/>
+    <path d="M62 223H184L148 281Z" fill="#ffad90"/>
+    <path d="M62 223 148 281 256 435Z" fill="#ff7084"/>
+    <path d="M184 223H328L256 435Z" fill="url(#rose)"/>
+    <path d="M184 223 256 326 328 223 256 435Z" fill="#fa599b"/>
+    <path d="M328 223H450L256 435Z" fill="url(#violet)"/>
+    <path d="M328 223H450L364 281Z" fill="#d8b2ff"/>
+    <path d="M450 223 364 281 256 435Z" fill="url(#ice)"/>
+    <path d="M62 223H450M184 223 256 127 328 223" fill="none" stroke="#fff5e4" stroke-opacity=".72" stroke-width="5"/>
+    <use href="#glint" transform="translate(150 219) scale(.84)" fill="white"/>
+    <use href="#glint" transform="translate(375 130)" fill="#521849" stroke="#521849" stroke-width="15" stroke-linejoin="round"/>
+    <use href="#glint" transform="translate(375 130)" fill="#fff2ac"/>
+    <use href="#glint" transform="translate(103 353) scale(.57)" fill="#ffdf86"/>
+    <use href="#glint" transform="translate(108 124) scale(.37)" fill="#ffdaee"/>
+  </g>
 </svg>

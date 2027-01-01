@@ -785,7 +785,9 @@ test('the summary can be narrowed to a year and to a month', async () => {
   assert.equal(march.totals.bought, 1);
   assert.equal(march.totals.hours, 4, 'only the March session counts');
   assert.equal(march.totals.days, 1);
-  assert.equal(march.totals.placed, 9000, 'diamonds should be those of what was finished');
+  // The larger painting has 40 active days, including 30 in March.
+  assert.equal(march.totals.placed, 9000 + 90000 * 30 / 40);
+  assert.equal(march.totals.placementEstimated, true);
   assert.equal(march.records.biggestSize.title, 'Tiny',
                'a record in March should be about March, not the whole stash');
 
@@ -1289,14 +1291,19 @@ test('moving a project on records what was placed and when', async () => {
   assert.equal(after.totals.placed, 30000, 'undoing progress should take it back off');
 });
 
-test('a canvas finished before any history existed still counts in its month', async () => {
+test('a canvas finished before any history existed is shared across its active months', async () => {
   const m = await mount();
   for (const p of await m.api('/projects')) await m.api('/projects/' + p.id, { method: 'DELETE' });
   // seeded straight to completed, the way an import or an older build leaves it
   await m.seed({ title: 'Old Finish', status: 'completed', drills: 60000,
                  date_ordered: '2026-01-01', date_started: '2026-01-05', date_completed: '2026-03-20' });
   const march = await m.api('/summary?year=2026&month=03');
-  assert.equal(march.totals.placed, 60000, 'a finished canvas with no history was ignored');
+  const jan = await m.api('/summary?year=2026&month=01');
+  const feb = await m.api('/summary?year=2026&month=02');
+  assert.equal(jan.totals.placed, 21600);
+  assert.equal(feb.totals.placed, 22400);
+  assert.equal(march.totals.placed, 16000);
+  assert.equal((await m.api('/summary?year=2026')).totals.placed, 60000);
 });
 
 test('progress history goes with the project when it is deleted', async () => {
