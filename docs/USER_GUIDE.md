@@ -18,13 +18,13 @@ On a fresh install:
 2. Under **Shop catalogues**, switch off shops you do not use.
 3. Tap **Download catalogues**.
 4. Wait for the enabled shops to finish.
-5. Return to **My Logbook**.
+5. Return to the **Dazzle Diary** home screen.
 
 The home screen also prompts you to download catalogues if none are present.
 
 Catalogues are cached on the device. After that, browsing/searching them works offline until you decide to refresh.
 
-## My Logbook
+## Dazzle Diary home screen
 
 The logbook is grouped by status:
 
@@ -71,7 +71,7 @@ You can also sort the contents of each status section by:
 **Clear all** removes the additional filters and returns sorting to Recently added.
 
 In **Summary and records → All time**, tap a name under **Most collected artists** to open that artist’s
-kits in My Logbook. This clears previous filters and searches. To pick your next
+kits on the home screen. This clears previous filters and searches. To pick your next
 canvas, choose an artist such as **Randal Spangler**, then tap **Received** to
 see their kits that have arrived but have not been started. The artist stays
 selected when you open a kit and return. Tap the artist chip’s ×, choose
@@ -233,7 +233,7 @@ Once found, the result is cached.
 
 ## Adding a project by hand
 
-Use the **+** action in My Logbook.
+Use the **+** action on the home screen.
 
 The full form lets you set:
 
@@ -317,7 +317,7 @@ On the project page, tap a date in Timeline to edit it.
 
 ## Working on a project
 
-Tap a project in My Logbook.
+Tap a project on the home screen.
 
 The project page is the normal place to maintain it.
 
@@ -362,7 +362,7 @@ When you start a session, allow notifications if Android asks. Expand the **Time
 
 The timer remembers breaks even when the app is closed. **End** records the time you tapped it. If Dazzle Diary is closed, the session appears in your logbook when you next open it. If the notification says **Tap to review time**, check the minutes on the project before saving.
 
-You can start the timer on Received, Started and On hold paintings. Starting or resuming work marks the painting Started and takes it out of the queue. Stop or discard the timer before transferring the painting. Return to an active timer from My Logbook. Correct past time in the session list.
+You can start the timer on Received, Started and On hold paintings. Starting or resuming work marks the painting Started and takes it out of the queue. Stop or discard the timer before transferring the painting. Return to an active timer from the home screen. Correct past time in the session list.
 
 Recording positive progress on a Received painting also starts it. If you lower a completed painting below 100%, confirm whether to reopen it and clear its completion date. Earlier finishes on gifted or destashed paintings are preserved.
 
@@ -825,7 +825,7 @@ At a CSS viewport width of 900px or more, Dazzle uses a two-pane shell:
 
 ```text
 ┌───────────────────────┬─────────────────────────┐
-│ My Logbook            │ Project / Browse /      │
+│ Dazzle Diary          │ Project / Browse /      │
 │                       │ Settings / Summary      │
 └───────────────────────┴─────────────────────────┘
 ```
@@ -933,7 +933,7 @@ Pause and resume the timer from the project or its notification. Breaks stay exc
 
 ## Painting queue
 
-Open **Queue** beside Stash and Challenges in My Logbook to shortlist what you might paint next. Choose a **Not received** or **Received, not started** kit and tap **Add to queue**. You can also add or remove it from the painting page.
+Open **Queue** beside Stash and Challenges on the home screen to shortlist what you might paint next. Choose a **Not received** or **Received, not started** kit and tap **Add to queue**. You can also add or remove it from the painting page.
 
 Each queue entry shows the drill count, colour count and canvas size when available. An **≈** marks an estimated drill count. Use the arrows or drag paintings to change their order. Tap **×** to remove one without changing its status. Tap a cover or title to open the painting, track your work or check **Work left**. The **?** button shows a quick guide.
 
@@ -943,7 +943,7 @@ Kits on the way show **Not received**. Marking one received keeps its place. Sta
 
 ## Share a catalogue
 
-Choose **Share catalogue** beside the number of results in My Logbook. Active filters preselect your current results. Select your wishlist, owned or completed paintings, or the current filtered set. Choose a list or gallery and check the fields. The default includes titles, shops, shapes and sizes. Gallery includes personal covers if you set them. Choose a range of up to 40 paintings, preview, then share that file. For longer collections repeat for each range. Each printable HTML file stands alone. A recipient needs an HTML viewer to open it. Optional links open shop listings only when followed.
+Choose **Share catalogue** beside the number of results on the home screen. Active filters preselect your current results. Select your wishlist, owned or completed paintings, or the current filtered set. Choose a list or gallery and check the fields. The default includes titles, shops, shapes and sizes. Gallery includes personal covers if you set them. Choose a range of up to 40 paintings, preview, then share that file. For longer collections repeat for each range. Each printable HTML file stands alone. A recipient needs an HTML viewer to open it. Optional links open shop listings only when followed.
 
 ## Compare sizes
 

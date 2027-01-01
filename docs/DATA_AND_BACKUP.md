@@ -213,7 +213,7 @@ There is no separate persistent “statistics database”.
 
 After catalogue sync:
 
-- My Logbook works locally
+- The home screen works locally
 - project editing works locally
 - sessions/holds/notes/photos work locally
 - Summary works locally

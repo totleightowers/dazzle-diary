@@ -100,7 +100,7 @@ This keeps storage implementation details out of the UI and lets tests exercise 
 Important client routes include:
 
 ```text
-#/                    My Logbook
+#/                    Dazzle Diary home screen
 #/p/:id               project page
 #/p/:id/edit          project Details
 #/new                  new project
