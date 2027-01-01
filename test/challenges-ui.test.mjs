@@ -37,8 +37,10 @@ for (const width of [390, 1028]) {
     await m.seed({ title: 'Onihime', artist: 'MM', status: 'received' });
 
     await m.go('#/');
+    assert.equal(m.find('.topbar.plain h1').textContent, 'Dazzle Diary');
     assert.equal(m.find('[data-act="mode"][data-k="stash"]').getAttribute('aria-pressed'), 'true');
     await m.tap('[data-act="mode"][data-k="challenges"]');
+    assert.equal(m.find('.topbar.plain h1').textContent, 'Dazzle Diary');
     assert.match(m.text(), /No challenges yet/);
 
     await m.tap('[data-go="#/challenge/new"]');

@@ -1149,6 +1149,10 @@ function wireDrillSearch() {
   paintDrillSuggestions(input.value.trim());
 }
 
+const homeTitle = () => topbar('Dazzle Diary', { right: `
+  <button class="iconbtn" data-go="#/settings" aria-label="Settings">${svg('cog')}</button>
+  <span class="avatar">JL</span>` });
+
 function paintLogbook() {
   if (S.mode === 'challenges') { paintChallenges(); return; }
   const groups = logbookGroups();
@@ -1165,9 +1169,7 @@ function paintLogbook() {
   $list.innerHTML = `
   <div class="screen wide ${S.view}-view">
     <div class="topbar plain">
-      ${topbar('My Logbook', { right: `
-        <button class="iconbtn" data-go="#/settings" aria-label="Settings">${svg('cog')}</button>
-        <span class="avatar">JL</span>` })}
+      ${homeTitle()}
       ${modeSwitch()}
       ${S.timer ? `<button class="chip" data-go="#/p/${S.timer.project_id}">${S.timer.state==='paused'?'Paused':'Timing'} · ${h(S.timer.title)}</button>` : ''}
       <div class="search">
@@ -1346,9 +1348,7 @@ function paintChallenges() {
   $list.innerHTML = `
   <div class="screen wide ${S.view}-view">
     <div class="topbar plain">
-      ${topbar('My Logbook', { right: `
-        <button class="iconbtn" data-go="#/settings" aria-label="Settings">${svg('cog')}</button>
-        <span class="avatar">JL</span>` })}
+      ${homeTitle()}
       ${modeSwitch()}
       ${list.length ? `<div class="chiprow statusrow">${list.map((x) => `
         <button class="chip" data-act="chpick" data-k="${x.id}" aria-pressed="${x.id === S.chId}">
